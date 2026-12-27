@@ -1,0 +1,96 @@
+# Builds the Windows app and runs the tests. The console runner exits non-zero on any failure.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  windows:
+    name: Windows (app build and tests)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      # The runner image has newer SDKs too. Written here, not committed: run.bat lets developers use SDK 9 or 10.
+      - name: Select the .NET 8 SDK
+        run: |
+          echo '{"sdk":{"version":"8.0.100","rollForward":"latestFeature"}}' > global.json
+          dotnet --version
+      - name: Restore the app
+        run: dotnet restore app/Eychi/Eychi.csproj
+      # TinyASR (app/Eychi/asr) is not in the repository and is only loaded at run time: the build does not need it.
+      - name: Build the WPF app
+        run: dotnet build app/Eychi/Eychi.csproj -c Release --no-restore
+      # Tests still run when the app build fails, so one run shows both kinds of problem.
+      - name: Build the tests
+        id: tests
+        if: ${{ !cancelled() }}
+        run: dotnet build tests/Eychi.Tests/Eychi.Tests.csproj -c Release
+      - name: Run the tests
+        if: ${{ !cancelled() && steps.tests.outcome == 'success' }}
+        timeout-minutes: 10
+        run: dotnet run --project tests/Eychi.Tests -c Release --no-build 2>&1 | tee test-log.txt
+      - name: Test report
+        if: ${{ !cancelled() }}
+        run: bash tools/ci-test-report.sh test-log.txt "Windows"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-log-windows
+          path: test-log.txt
+          if-no-files-found: warn
+
+  linux:
+    name: Linux (portable tests and real browser)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      - name: Select the .NET 8 SDK
+        run: |
+          echo '{"sdk":{"version":"8.0.100","rollForward":"latestFeature"}}' > global.json
+          dotnet --version
+      - name: Build the tests
+        run: dotnet build tests/Eychi.Tests/Eychi.Tests.csproj -c Release
+      - name: Run the tests, including the real-browser ones
+        timeout-minutes: 10
+        run: |
+          # without a browser those tests only print SKIP, so a missing browser must fail here
+          EYCHI_TEST_BROWSER="$(command -v google-chrome)"
+          export EYCHI_TEST_BROWSER
+          dotnet run --project tests/Eychi.Tests -c Release --no-build 2>&1 | tee test-log.txt
+      - name: Test report
+        if: ${{ !cancelled() }}
+        run: bash tools/ci-test-report.sh test-log.txt "Linux"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-log-linux
+          path: test-log.txt
+          if-no-files-found: warn

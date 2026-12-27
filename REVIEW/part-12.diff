@@ -1,0 +1,200 @@
+diff --git a/app/Eychi/Core/FileTools.cs b/app/Eychi/Core/FileTools.cs
+index a580f96..20cf1e7 100644
+--- a/app/Eychi/Core/FileTools.cs
++++ b/app/Eychi/Core/FileTools.cs
+@@ -168,13 +168,14 @@ public static class FileTools
+             }));
+ 
+         r.Add(new ToolDef("file_operation",
+-            "Copy, move, rename, create a folder, or delete (to the Recycle Bin, never permanently). Eychi never overwrites: the target must not exist. " +
+-            "The user is asked to approve everything except copying or creating a folder inside the Eychi folder. action = copy | move | rename | create_folder | delete.",
+-            Arg.Schema("""{"type":"object","properties":{"action":{"type":"string","enum":["copy","move","rename","create_folder","delete"]},"path":{"type":"string","description":"source (or the folder to create)"},"target":{"type":"string","description":"destination path, or the new name for rename"}},"required":["action","path"]}"""),
+-            a => a.Str("action", false, 20) switch { "copy" => "Fayl nusxalanmoqda", "move" => "Fayl ko‘chirilmoqda", "rename" => "Fayl nomi o‘zgartirilmoqda", "delete" => "Savatga tashlanmoqda", _ => "Papka yaratilmoqda" },
++            "Copy, move, rename, create a folder, bulk move/rename (up to 100 items with preview + one undo), or delete (to the Recycle Bin, never permanently). Eychi never overwrites: the target must not exist. " +
++            "The user is asked to approve everything except copying or creating a folder inside the Eychi folder. action = copy | move | rename | create_folder | bulk | delete.",
++            Arg.Schema("""{"type":"object","properties":{"action":{"type":"string","enum":["copy","move","rename","create_folder","bulk","delete"]},"path":{"type":"string","description":"source (or the folder to create; unused for bulk)"},"target":{"type":"string","description":"destination path, or the new name for rename"},"items":{"type":"array","description":"for action=bulk: list of {path, target} pairs (max 100) to preview, approve, move/rename, and undo as one task","items":{"type":"object","properties":{"path":{"type":"string"},"target":{"type":"string"}},"required":["path","target"]}}},"required":["action"]}"""),
++            a => a.Str("action", false, 20) switch { "copy" => "Fayl nusxalanmoqda", "move" => "Fayl ko‘chirilmoqda", "rename" => "Fayl nomi o‘zgartirilmoqda", "bulk" => "Fayllar tartibga solinmoqda", "delete" => "Savatga tashlanmoqda", _ => "Papka yaratilmoqda" },
+             async (a, ctx) =>
+             {
+                 var action = a.Str("action", true, 20).ToLowerInvariant();
++                if (action == "bulk") return await BulkMove(a, ctx);
+                 var src = FullChecked(a.Str("path", true, 500), action != "create_folder");
+                 string Target()
+                 {
+@@ -278,6 +279,77 @@ public static class FileTools
+             }));
+     }
+ 
++    private static async Task<string> BulkMove(JsonElement a, ToolContext ctx)
++    {
++        var raw = a.Items("items", 100);
++        if (raw.Length == 0) throw new ToolException("'items' is empty. Provide {path, target} pairs (up to 100) for action='bulk'.");
++        var plan = new List<(string Src, string Dst)>();
++        var seenSrc = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
++        var seenDst = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
++        var dirsToCreate = new List<string>();
++        var dirSet = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
++
++        // Validate EVERY item before creating any folder or moving any file.
++        for (int i = 0; i < raw.Length; i++)
++        {
++            var it = raw[i];
++            if (it.ValueKind != JsonValueKind.Object) throw new ToolException($"Bulk item {i + 1} must be an object with 'path' and 'target'.");
++            var src = FullChecked(it.Str("path", true, 500), true);
++            var rawTarget = it.Str("target", true, 500);
++            var dst = Paths.Resolve(rawTarget);
++            if (Directory.Exists(dst) || rawTarget.EndsWith('\\') || rawTarget.EndsWith('/'))
++                dst = Path.Combine(dst, Path.GetFileName(src));
++            if (Paths.IsSecret(dst)) throw new ToolException($"Bulk item {i + 1}: Eychi is not allowed to write to '{dst}'. Nothing was moved.");
++            if (Directory.Exists(src) && Paths.IsInside(dst, src)) throw new ToolException($"Bulk item {i + 1}: a folder cannot be moved into itself. Nothing was moved.");
++            if (File.Exists(dst) || Directory.Exists(dst)) throw new ToolException($"Bulk item {i + 1}: target already exists ({dst}). Eychi never overwrites. Nothing was moved.");
++            if (!seenSrc.Add(src)) throw new ToolException($"Bulk item {i + 1}: duplicate source ({src}). Nothing was moved.");
++            if (!seenDst.Add(dst)) throw new ToolException($"Bulk item {i + 1}: duplicate target ({dst}). Nothing was moved.");
++            plan.Add((src, dst));
++
++            // Record missing parent folders shallowest-first so reverse journal undo removes deepest-first after moving files back.
++            var missing = new Stack<string>();
++            for (var d = Path.GetDirectoryName(dst); !string.IsNullOrEmpty(d) && !Directory.Exists(d); d = Path.GetDirectoryName(d))
++                missing.Push(d);
++            while (missing.Count > 0)
++            {
++                var md = missing.Pop();
++                if (dirSet.Add(md)) dirsToCreate.Add(md);
++            }
++        }
++
++        var previewLines = plan.Select((p, i) => $"{i + 1}. {p.Src} → {p.Dst}");
++        var preview = string.Join("\n", previewLines);
++        await ctx.Ask(new ApprovalRequest("Eychi ko‘plab fayllarni tartibga solmoqchi", $"{plan.Count} ta fayl/papka ko‘chiriladi yoki nomi o‘zgartiriladi ({dirsToCreate.Count} ta yangi papka). Bitta «Bekor qilish» barchasini qaytaradi.", preview, Danger: true));
++
++        foreach (var d in dirsToCreate)
++        {
++            ctx.Ct.ThrowIfCancellationRequested();
++            if (Directory.Exists(d)) continue;
++            Directory.CreateDirectory(d);
++            ctx.Journal.Add("folder", d);
++        }
++        int done = 0;
++        for (int i = 0; i < plan.Count; i++)
++        {
++            ctx.Ct.ThrowIfCancellationRequested();
++            var (src, dst) = plan[i];
++            try
++            {
++                if (Directory.Exists(src)) Directory.Move(src, dst);
++                else File.Move(src, dst);
++                ctx.Journal.Add("moved", src, dst);
++                done++;
++            }
++            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
++            {
++                ctx.Log?.Write("bulk-partial", $"{done}/{plan.Count} failed on {src}: {e.Message}");
++                throw new ToolException($"Stopped at item {i + 1}/{plan.Count} ({Path.GetFileName(src)}): {e.Message}. {done} item(s) were already moved and can be restored together with Undo (Bekor qilish).");
++            }
++        }
++        ctx.Log?.Write("bulk", $"{done} items moved/renamed ({dirsToCreate.Count} folders created)");
++        return $"OK. Moved/renamed {done} item(s) ({dirsToCreate.Count} folder(s) created). All changes can be restored in one undo (Bekor qilish).";
++    }
++
+     private static void CopyDir(string from, string to, int depth)
+     {
+         if (depth > 8) throw new ToolException("Folder is nested too deeply to copy.");
+diff --git a/app/Eychi/Core/Journal.cs b/app/Eychi/Core/Journal.cs
+index 7c52610..77a68bb 100644
+--- a/app/Eychi/Core/Journal.cs
++++ b/app/Eychi/Core/Journal.cs
+@@ -13,7 +13,7 @@ public sealed class Journal
+     private readonly List<Entry> _entries = new();
+     private readonly string _file;
+ 
+-    public Journal() => _file = Path.Combine(Folder, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.json");
++    public Journal() => _file = Path.Combine(Folder, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}-{Guid.NewGuid().ToString("N")[..6]}.json");
+ 
+     public static string Folder => Path.Combine(Paths.DataFolder, "journal");
+     public int Count { get { lock (_entries) return _entries.Count; } }
+diff --git a/tests/Eychi.Tests/FileSkillTests.cs b/tests/Eychi.Tests/FileSkillTests.cs
+index 60ac21d..e70e424 100644
+--- a/tests/Eychi.Tests/FileSkillTests.cs
++++ b/tests/Eychi.Tests/FileSkillTests.cs
+@@ -271,5 +271,81 @@ public static class FileSkillTests
+             DocReader.OcrImage = oldOcrImg; DocReader.OcrPdf = oldOcrPdf;
+             try { Directory.Delete(p11Dir, true); } catch { }
+         }
++
++        // Part 12: safe bulk rename/move with full preview, upfront validation, and single Journal undo restoring all 50 files
++        var p12Dir = Path.Combine(AppContext.BaseDirectory, "p12-" + Guid.NewGuid().ToString("N")[..8]);
++        var inbox = Path.Combine(p12Dir, "inbox");
++        Directory.CreateDirectory(inbox);
++        try
++        {
++            var originals = new List<(string Src, string Dst, string Content)>();
++            for (int i = 1; i <= 50; i++)
++            {
++                string cat = i % 5 == 0 ? "Docs" : i % 5 == 1 ? "Tests" : i % 5 == 2 ? "Grades" : i % 5 == 3 ? "Notes" : "Archive";
++                var fromPath = Path.Combine(inbox, $"o‘quvchi_{i:00}.txt");
++                var content = $"data-{i}-uzbek";
++                File.WriteAllText(fromPath, content);
++                var toPath = Path.Combine(p12Dir, "sorted", cat, $"item_{i:00}.txt");
++                originals.Add((fromPath, toPath, content));
++            }
++            var reg12 = new ToolRegistry(); FileTools.Register(reg12);
++            var bulkTool = reg12.Find("file_operation")!;
++            string BulkArgs(IEnumerable<(string Src, string Dst)> items) =>
++                JsonSerializer.Serialize(new { action = "bulk", items = items.Select(x => new { path = x.Src, target = x.Dst }) });
++
++            // 1. Refusal: preview holds all 50 items, Danger=true, nothing moves
++            ApprovalRequest? seenApproval = null;
++            var denyGate = new CaptureGate(false, r => seenApproval = r);
++            var denyCtx = new ToolContext { Gate = denyGate, OutputFolder = p12Dir, Ct = default };
++            using (var d = JsonDocument.Parse(BulkArgs(originals.Select(o => (o.Src, o.Dst)))))
++            {
++                var r = await ToolRunner.Run(bulkTool, d.RootElement.Clone(), denyCtx);
++                Check(r.StartsWith("DENIED") && seenApproval is { Danger: true } && seenApproval.Code!.Contains("50. ") && seenApproval.Code.Contains("item_50.txt"), "p12: bulk preview lists all 50 items with Danger=true");
++            }
++            Check(originals.All(o => File.Exists(o.Src) && !File.Exists(o.Dst)) && !Directory.Exists(Path.Combine(p12Dir, "sorted")), "p12: refused bulk move leaves all 50 files and creates no folders");
++
++            // 2. Validation: collision at #49, duplicate target, secret target all abort before moving #1
++            var allowGate = new CaptureGate(true, _ => { });
++            var okCtx = new ToolContext { Gate = allowGate, OutputFolder = p12Dir, Ct = default };
++            Directory.CreateDirectory(Path.GetDirectoryName(originals[48].Dst)!);
++            File.WriteAllText(originals[48].Dst, "existing");
++            using (var d = JsonDocument.Parse(BulkArgs(originals.Select(o => (o.Src, o.Dst)))))
++                Check((await ToolRunner.Run(bulkTool, d.RootElement.Clone(), okCtx)).Contains("already exists"), "p12: target collision aborts entire batch");
++            Check(originals.All(o => File.Exists(o.Src)), "p12: collision left item #1 untouched");
++            File.Delete(originals[48].Dst);
++            Directory.Delete(Path.GetDirectoryName(originals[48].Dst)!, true);
++            Directory.Delete(Path.Combine(p12Dir, "sorted"), true);
++
++            var dupList = originals.Select(o => (o.Src, o.Dst)).ToList();
++            dupList[39] = (dupList[39].Src, dupList[9].Dst);
++            using (var d = JsonDocument.Parse(BulkArgs(dupList)))
++                Check((await ToolRunner.Run(bulkTool, d.RootElement.Clone(), okCtx)).Contains("duplicate target"), "p12: duplicate destination aborts entire batch");
++            Check(originals.All(o => File.Exists(o.Src)), "p12: duplicate target moved 0 files");
++
++            var secList = originals.Select(o => (o.Src, o.Dst)).ToList();
++            secList[24] = (secList[24].Src, Path.Combine(Paths.DataFolder, "deepseek.key"));
++            using (var d = JsonDocument.Parse(BulkArgs(secList)))
++                Check((await ToolRunner.Run(bulkTool, d.RootElement.Clone(), okCtx)).Contains("not allowed"), "p12 security: secret destination aborts entire batch");
++            Check(originals.All(o => File.Exists(o.Src)), "p12 security: secret destination moved 0 files");
++
++            // 3. Approved move of all 50 files + ONE undo restores every single file and removes created folders
++            using (var d = JsonDocument.Parse(BulkArgs(originals.Select(o => (o.Src, o.Dst)))))
++            {
++                var ok = await ToolRunner.Run(bulkTool, d.RootElement.Clone(), okCtx);
++                Check(ok.StartsWith("OK. Moved/renamed 50 item(s)"), $"p12: 50 test files organized ({ok})");
++            }
++            Check(originals.All(o => !File.Exists(o.Src) && File.Exists(o.Dst) && File.ReadAllText(o.Dst) == o.Content), "p12: all 50 files exist at new paths with exact contents");
++
++            var undoMsg = Journal.UndoLatest();
++            Check(undoMsg != null && undoMsg.Contains("56 ta amal qaytarildi"), $"p12: single UndoLatest restored 50 files + 6 created folders ({undoMsg})");
++            Check(originals.All(o => File.Exists(o.Src) && !File.Exists(o.Dst) && File.ReadAllText(o.Src) == o.Content), "p12: all 50 files fully restored with exact contents");
++            Check(!Directory.Exists(Path.Combine(p12Dir, "sorted")), "p12: all created category folders removed on undo");
++        }
++        finally { try { Directory.Delete(p12Dir, true); } catch { } }
++    }
++
++    private sealed class CaptureGate(bool yes, Action<ApprovalRequest> onAsk) : IUserGate
++    {
++        public Task<bool> ApproveAsync(ApprovalRequest r, CancellationToken ct) { onAsk(r); return Task.FromResult(yes); }
+     }
+ }

@@ -1,0 +1,127 @@
+diff --git a/app/Eychi/Core/EarlyIntent.cs b/app/Eychi/Core/EarlyIntent.cs
+index ad542f8..a6a3ec7 100644
+--- a/app/Eychi/Core/EarlyIntent.cs
++++ b/app/Eychi/Core/EarlyIntent.cs
+@@ -22,16 +22,30 @@ public sealed class EarlyIntent
+     /// <summary>Quiet this long after a complete command = the speaker is done; no second matching decode needed.</summary>
+     public int SilenceFireMs { get; set; } = 220;
+ 
++    private static readonly SkillRegistry Skills = SkillRegistry.Standard();
+     private string? _prev;
+ 
+     public void Reset() => _prev = null;
+ 
++    /// <summary>True for complete, closed commands outside FastPath so the phrase ends at 260 ms instead of 850 ms (never fires early).</summary>
++    private static bool IsCompleteNonEarly(string command) =>
++        Instant.IsTimeOrDateQuestion(command)
++        || VoiceBrain.IsEndSession(command, true)
++        || LessonSession.IsStart(command)
++        || TeacherKit.Match(command) != null
++        || Skills.IsCompleteNoArgMatch(command);
++
+     /// <param name="command">The words after the wake word (or the whole partial when the loop is already awake).</param>
+     /// <param name="trailingSilenceMs">How long the audio that was decoded ended in silence.</param>
+     public EarlyVerdict Feed(string command, int trailingSilenceMs)
+     {
+-        var plan = string.IsNullOrWhiteSpace(command) ? null : FastPath.TryMatch(command);
+-        if (plan == null) { _prev = null; return EarlyVerdict.None; }
++        if (string.IsNullOrWhiteSpace(command)) { _prev = null; return EarlyVerdict.None; }
++        var plan = FastPath.TryMatch(command);
++        if (plan == null)
++        {
++            _prev = null;
++            return IsCompleteNonEarly(command) ? new EarlyVerdict(true, false, null) : EarlyVerdict.None;
++        }
+         var key = plan.Main.Tool + "|" + plan.Main.ArgsJson;
+         bool stable = key == _prev;
+         _prev = key;
+diff --git a/app/Eychi/Core/Instant.cs b/app/Eychi/Core/Instant.cs
+index 947e576..45fae75 100644
+--- a/app/Eychi/Core/Instant.cs
++++ b/app/Eychi/Core/Instant.cs
+@@ -7,9 +7,20 @@ public static class Instant
+ {
+     public static Func<DateTime> Now { get; set; } = () => DateTime.Now;
+ 
++    private static string Normalize(string request) =>
++        request.Trim().ToLowerInvariant().Replace('’', '‘').Replace('ʻ', '‘').TrimEnd('?', '.', '!', ' ');
++
++    /// <summary>True only for complete time/date questions (excludes arithmetic like "12 + 3" which the speaker may continue).</summary>
++    public static bool IsTimeOrDateQuestion(string request)
++    {
++        var t = Normalize(request);
++        return t is "soat nechchi" or "soat necha" or "soat nechchi boldi" or "what time is it" or "который час" or "сколько времени"
++            or "bugun qaysi kun" or "bugun nechanchi sana" or "bugungi sana" or "what is the date" or "какое сегодня число";
++    }
++
+     public static string? Answer(string request)
+     {
+-        var t = request.Trim().ToLowerInvariant().Replace('’', '‘').Replace('ʻ', '‘').TrimEnd('?', '.', '!', ' ');
++        var t = Normalize(request);
+         if (t is "soat nechchi" or "soat necha" or "soat nechchi boldi" or "what time is it" or "который час" or "сколько времени")
+             return "Soat " + Now().ToString("HH:mm", CultureInfo.InvariantCulture);
+         if (t is "bugun qaysi kun" or "bugun nechanchi sana" or "bugungi sana" or "what is the date" or "какое сегодня число")
+diff --git a/app/Eychi/Core/Skills/SkillRegistry.cs b/app/Eychi/Core/Skills/SkillRegistry.cs
+index 07d47b6..230d482 100644
+--- a/app/Eychi/Core/Skills/SkillRegistry.cs
++++ b/app/Eychi/Core/Skills/SkillRegistry.cs
+@@ -59,6 +59,13 @@ public sealed class SkillRegistry
+         return null;
+     }
+ 
++    /// <summary>True only when the whole phrase matches a single parameterless skill (no open-ended slots that could be cut off mid-sentence).</summary>
++    public bool IsCompleteNoArgMatch(string request)
++    {
++        if (string.IsNullOrWhiteSpace(request) || request.Length > MaxCommand) return false;
++        return MatchOne(Clean(request)) is { Call.Skill.Args.Length: 0 };
++    }
++
+     /// <summary>The whole command, or every part of "A and then B". One unknown part = no match (never half a command).</summary>
+     public SkillPlan? Match(string request)
+     {
+diff --git a/app/Eychi/Core/VoiceBrain.cs b/app/Eychi/Core/VoiceBrain.cs
+index 24c0c79..816c508 100644
+--- a/app/Eychi/Core/VoiceBrain.cs
++++ b/app/Eychi/Core/VoiceBrain.cs
+@@ -66,7 +66,7 @@ public sealed class VoiceBrain
+     private readonly EarlyIntent _early = new();
+     private DateTime _armedUntil = DateTime.MinValue;
+     private int _seq, _handledSeq = -1, _wakeSeq = -1;
+-    private volatile int _endSilenceMs = 550;
++    private volatile int _endSilenceMs = 850;
+     // Was Eychi waiting for a command when this phrase BEGAN? A long command must not be lost because the wait ran out while it was spoken.
+     private bool _armedAtStart;
+     private bool _running;
+diff --git a/tests/Eychi.Tests/Stage33Tests.cs b/tests/Eychi.Tests/Stage33Tests.cs
+index e203824..8b30667 100644
+--- a/tests/Eychi.Tests/Stage33Tests.cs
++++ b/tests/Eychi.Tests/Stage33Tests.cs
+@@ -85,6 +85,28 @@ public static class Stage33Tests
+         Check(v.Complete && !v.Fire, "early: closing is complete (ends the phrase sooner) but never fires early");
+         ei.Reset(); ei.Feed("chrome'ni och", 0); v = ei.Feed("chrome'ni och va youtube'ni och", 0);
+         Check(!v.Complete && !v.Fire, "early: the speaker kept going (\"... va ...\"): back to the AI path, nothing fired");
++        // Part 4: more complete non-early commands shorten silence (850 -> 260), unfinished sentences stay 850 ms
++        Check(new VoiceBrain().NormalEndSilenceMs == 850 && new VoiceBrain().EndSilenceMs == 850, "p4: NormalEndSilenceMs and initial EndSilenceMs are both 850");
++        foreach (var done in new[] { "soat necha", "bugun qaysi kun", "what time is it", "eshitishni to‘xtat", "stop listening", "doskani och", "whiteboardni och", "5 daqiqalik taymer", "o‘qituvchi panelini och", "yopilgan tabni qayta och" })
++        {
++            ei.Reset();
++            var r = ei.Feed(done, 400);
++            Check(r.Complete && !r.Fire && r.Plan == null, $"p4: complete non-early command «{done}» -> 260ms, no early fire");
++        }
++        foreach (var unfinished in new[] { "chrome'ni", "youtube'da ronaldo", "12 + 3", "ovozni", "soat", "bugun qaysi", "5 daqiqa", "menga 3-sinf uchun", "eshitishni", "bu nima", "ronaldo deb", "chrome'ni och va", "telegramda aliga", "yangi", "doska haqida" })
++        {
++            ei.Reset();
++            var r = ei.Feed(unfinished, 400);
++            Check(!r.Complete && !r.Fire, $"p4 negative: unfinished «{unfinished}» stays at 850ms");
++        }
++        {
++            var b = new VoiceBrain(); int cmds = 0; b.Command += (_, _) => cmds++;
++            int seq = b.BeginPhrase();
++            b.OnPartial(seq, "eychi soat necha", 300);
++            Check(b.EndSilenceMs == 260 && cmds == 0, "p4 brain: complete time question switches to 260ms without firing early");
++            b.OnPartial(seq, "eychi soat necha va ob havo qanday", 300);
++            Check(b.EndSilenceMs == 850 && cmds == 0, "p4 brain: continuing sentence restores 850ms");
++        }
+ 
+         // ---------- 3. brain: the whole conversation with the microphone
+         { // A: early command, final skipped

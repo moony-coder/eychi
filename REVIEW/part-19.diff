@@ -1,0 +1,178 @@
+diff --git a/app/Eychi/Core/EmaktabBridge.cs b/app/Eychi/Core/EmaktabBridge.cs
+new file mode 100644
+index 0000000..22d60ab
+--- /dev/null
++++ b/app/Eychi/Core/EmaktabBridge.cs
+@@ -0,0 +1,133 @@
++using System.Globalization;
++using System.Text.RegularExpressions;
++namespace Eychi.Services;
++
++public sealed record JournalGrade(string StudentName, string RawGrade, double? Grade);
++public sealed record JournalMatch(string ExcelName, string JournalName, double Grade);
++public sealed record JournalValidation(
++    IReadOnlyList<JournalMatch> Matched,
++    IReadOnlyList<string> Issues,
++    bool CanFill);
++public sealed record JournalFillPlan(
++    IReadOnlyList<JournalMatch> Entries,
++    bool PressSave,
++    string HandoffNote);
++
++/// <summary>
++/// Safe Excel -> preview -> fill plan for eMaktab (Part 19).
++/// Before running on a real class, confirm eMaktab's terms of service permit assisted entry.
++/// Never guesses ambiguous names, never writes out-of-range grades, and NEVER presses Save (the teacher presses Save).
++/// </summary>
++public static class EmaktabBridge
++{
++    public const string TermsReminder =
++        "Verify eMaktab Terms of Service allow assisted journal filling before testing with a real class.";
++
++    /// <summary>Reads Student|Grade pairs from a spreadsheet using DocReader (sheet 1, skips header row).</summary>
++    public static List<JournalGrade> ReadExcelGrades(string xlsxPath, int nameCol = 0, int gradeCol = 1)
++    {
++        if (Paths.IsSecret(xlsxPath)) throw new ToolException("Protected/secret path refused.");
++        var text = DocReader.Read(xlsxPath, 100_000);
++        var rows = new List<JournalGrade>();
++        bool firstRow = true;
++        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
++        {
++            var line = raw.Trim();
++            if (line.Length == 0 || line.StartsWith("=== Sheet:", StringComparison.Ordinal)) { firstRow = true; continue; }
++            if (line.StartsWith("[…", StringComparison.Ordinal)) continue;
++            var cols = line.Split('|').Select(c => c.Trim()).ToArray();
++            if (firstRow) { firstRow = false; continue; } // header row
++            if (cols.Length <= Math.Max(nameCol, gradeCol)) continue;
++            var name = cols[nameCol];
++            if (name.Length == 0 || name.Equals("Class average", StringComparison.OrdinalIgnoreCase) || name.Equals("Jami", StringComparison.OrdinalIgnoreCase)) continue;
++            var rawGrade = cols[gradeCol];
++            double? parsed = double.TryParse(rawGrade.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var g) && double.IsFinite(g) ? g : null;
++            rows.Add(new JournalGrade(name, rawGrade, parsed));
++        }
++        return rows;
++    }
++
++    private static string NormName(string s) =>
++        Regex.Replace(FileSearch.Normalize(s), @"\s+", " ").Trim();
++
++    public static JournalValidation ValidateAndMatch(
++        IReadOnlyList<JournalGrade> fromExcel,
++        IReadOnlyList<string> journalStudents,
++        double minGrade = 2,
++        double maxGrade = 5)
++    {
++        var issues = new List<string>();
++        var matched = new List<JournalMatch>();
++
++        // Detect duplicate names in Excel or journal (never guess which student row to fill).
++        var excelDup = fromExcel.GroupBy(x => NormName(x.StudentName)).Where(g => g.Key.Length > 0 && g.Count() > 1).ToList();
++        foreach (var d in excelDup) issues.Add($"Duplicate student in Excel: «{d.First().StudentName}» ({d.Count()} rows)");
++
++        var journalByNorm = new Dictionary<string, List<string>>(StringComparer.Ordinal);
++        foreach (var j in journalStudents)
++        {
++            var k = NormName(j);
++            if (k.Length == 0) continue;
++            if (!journalByNorm.TryGetValue(k, out var list)) journalByNorm[k] = list = [];
++            list.Add(j);
++        }
++        foreach (var (k, list) in journalByNorm.Where(kv => kv.Value.Count > 1))
++            issues.Add($"Duplicate student in journal: «{list[0]}» ({list.Count} rows)");
++
++        var seenExcel = new HashSet<string>(StringComparer.Ordinal);
++        foreach (var row in fromExcel)
++        {
++            var k = NormName(row.StudentName);
++            if (k.Length == 0) { issues.Add("Blank student name row in Excel"); continue; }
++            if (row.Grade is not { } g || g < minGrade || g > maxGrade)
++            {
++                issues.Add($"Invalid grade for «{row.StudentName}»: «{row.RawGrade}» (expected {minGrade}–{maxGrade})");
++                continue;
++            }
++            if (!journalByNorm.TryGetValue(k, out var candidates))
++            {
++                issues.Add($"Not found in journal: «{row.StudentName}»");
++                continue;
++            }
++            if (candidates.Count > 1 || excelDup.Any(d => d.Key == k)) continue;
++            seenExcel.Add(k);
++            matched.Add(new JournalMatch(row.StudentName, candidates[0], g));
++        }
++
++        foreach (var j in journalStudents)
++        {
++            var k = NormName(j);
++            if (k.Length > 0 && !seenExcel.Contains(k) && journalByNorm[k].Count == 1)
++                issues.Add($"Missing from Excel (still empty in journal): «{j}»");
++        }
++
++        return new JournalValidation(matched, issues, issues.Count == 0 && matched.Count > 0);
++    }
++
++    public static string BuildPreview(JournalValidation v)
++    {
++        var lines = new List<string> { "eMaktab fill preview (Save will NOT be pressed automatically):" };
++        for (int i = 0; i < v.Matched.Count; i++)
++            lines.Add($"{i + 1}. {v.Matched[i].JournalName} → {v.Matched[i].Grade}");
++        if (v.Issues.Count > 0)
++        {
++            lines.Add("Issues that block filling until resolved:");
++            foreach (var issue in v.Issues) lines.Add("⚠ " + issue);
++        }
++        lines.Add("Note: " + TermsReminder);
++        return string.Join('\n', lines);
++    }
++
++    /// <summary>Builds a fill plan ONLY after teacher approval and clean validation. PressSave is permanently false.</summary>
++    public static JournalFillPlan BuildFillPlan(JournalValidation validation, bool teacherApproved)
++    {
++        if (!teacherApproved)
++            throw new DeniedException();
++        if (!validation.CanFill)
++            throw new ToolException("Cannot fill eMaktab until all mismatches/issues are resolved:\n" + string.Join("\n", validation.Issues));
++        return new JournalFillPlan(
++            validation.Matched,
++            PressSave: false,
++            HandoffNote: $"Filled {validation.Matched.Count} grade(s). STOP here: check the preview on screen and press Save yourself.");
++    }
++}
+diff --git a/tests/Eychi.Tests/TeacherWorkflowTests.cs b/tests/Eychi.Tests/TeacherWorkflowTests.cs
+index d76f5e5..72a8d6b 100644
+--- a/tests/Eychi.Tests/TeacherWorkflowTests.cs
++++ b/tests/Eychi.Tests/TeacherWorkflowTests.cs
+@@ -44,6 +44,34 @@ static class TeacherWorkflowTests
+             bool keyErr = false;
+             try { PaperChecker.ParseAnswerKey("1. A\n1. B"); } catch (ToolException) { keyErr = true; }
+             Check(keyErr, "p18 negative: duplicate question in answer key rejected");
++
++            // Part 19: Fill eMaktab (30 made-up students, preview, strict mismatch refusal, never presses Save)
++            var roster30 = Enumerable.Range(1, 30).Select(i => $"O‘quvchi Demo {i:00}").ToList();
++            var excel30 = roster30.Select((name, idx) => new JournalGrade(name.Replace('‘', '\''), ((idx % 4) + 2).ToString(), (idx % 4) + 2)).ToList();
++            var cleanVal = EmaktabBridge.ValidateAndMatch(excel30, roster30);
++            Check(cleanVal.CanFill && cleanVal.Matched.Count == 30 && cleanVal.Issues.Count == 0, "p19: 30 grades match exactly across Uzbek apostrophe variants");
++
++            bool denied = false;
++            try { EmaktabBridge.BuildFillPlan(cleanVal, teacherApproved: false); } catch (DeniedException) { denied = true; }
++            Check(denied, "p19 safety: refuses to build fill plan without teacher approval");
++
++            var fillPlan = EmaktabBridge.BuildFillPlan(cleanVal, teacherApproved: true);
++            Check(fillPlan.Entries.Count == 30 && !fillPlan.PressSave && fillPlan.HandoffNote.Contains("press Save yourself"), "p19 safety: fill plan has 30 exact entries and NEVER presses Save");
++
++            var badExcel = excel30.ToList();
++            badExcel[0] = new JournalGrade("Unknown Person", "5", 5);
++            badExcel[1] = new JournalGrade(roster30[1], "6", 6);
++            badExcel.Add(new JournalGrade(roster30[2], "4", 4));
++            var badVal = EmaktabBridge.ValidateAndMatch(badExcel, roster30);
++            Check(!badVal.CanFill && badVal.Issues.Any(i => i.Contains("Not found")) && badVal.Issues.Any(i => i.Contains("Invalid grade")) && badVal.Issues.Any(i => i.Contains("Duplicate")), "p19 negative: catches missing, out-of-range, and duplicate students");
++            var preview = EmaktabBridge.BuildPreview(badVal);
++            Check(preview.Contains("Terms of Service") && preview.Contains("Save will NOT be pressed"), "p19: preview shows ToS reminder and manual-save notice");
++
++            // Round-trip reading Excel file via EmaktabBridge.ReadExcelGrades
++            var emXlsx = Path.Combine(dir, "emaktab_30.xlsx");
++            Xlsx.Save(emXlsx, [new SheetData("5-A", ["Student", "Grade"], excel30.Select(e => new[] { System.Text.Json.JsonSerializer.SerializeToElement(e.StudentName), System.Text.Json.JsonSerializer.SerializeToElement(e.Grade!.Value) }).ToArray())]);
++            var readBack = EmaktabBridge.ReadExcelGrades(emXlsx);
++            Check(readBack.Count == 30 && EmaktabBridge.ValidateAndMatch(readBack, roster30).CanFill, "p19: reads 30 grades cleanly from real .xlsx and validates 100% match");
+         }
+         finally { try { Directory.Delete(dir, true); } catch { } }
+     }

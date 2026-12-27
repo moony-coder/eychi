@@ -1,0 +1,350 @@
+diff --git a/app/Eychi/Core/FileSearch.cs b/app/Eychi/Core/FileSearch.cs
+new file mode 100644
+index 0000000..c26a2c6
+--- /dev/null
++++ b/app/Eychi/Core/FileSearch.cs
+@@ -0,0 +1,184 @@
++using System.Diagnostics;
++using System.Globalization;
++using System.Text;
++using System.Text.RegularExpressions;
++namespace Eychi.Services;
++
++/// <summary>Apostrophe-forgiving, typo-tolerant, date-filtered, and content/Windows-Search-index file search helpers (Part 10).</summary>
++public static class FileSearch
++{
++    private static readonly string[] ContentExt = [".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".docx", ".xlsx", ".pptx", ".pdf"];
++
++    /// <summary>Lower-case, Cyrillic transliterated, all apostrophe variants removed so o'quvchi / o‘quvchi / oquvchi / ўқувчи match.</summary>
++    public static string Normalize(string s)
++    {
++        if (string.IsNullOrEmpty(s)) return "";
++        var t = FastPath.Translit(s.ToLowerInvariant());
++        var sb = new StringBuilder(t.Length);
++        foreach (var ch in t)
++        {
++            if (ch is '\'' or '’' or '‘' or 'ʻ' or 'ʼ' or '`' or '´') continue;
++            sb.Append(ch);
++        }
++        return sb.ToString();
++    }
++
++    public static string[] QueryWords(string query) =>
++        Normalize(query).Split([' ', '\t', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
++
++    /// <summary>0 = no match. Higher = better match. Forgives apostrophes and small typos (edit distance 1 for 5-7 chars, 2 for 8+ chars).</summary>
++    public static int ScoreName(string fileName, IReadOnlyList<string> queryWords)
++    {
++        if (queryWords.Count == 0) return 1;
++        var normFull = Normalize(fileName);
++        var stem = Normalize(Path.GetFileNameWithoutExtension(fileName));
++        var tokens = Regex.Split(stem, @"[\s\-_\.()\[\]]+").Where(t => t.Length > 0).ToArray();
++        int score = 0;
++        foreach (var q in queryWords)
++        {
++            if (q.Length == 0) continue;
++            if (normFull.Contains(q, StringComparison.Ordinal)) { score += 10; continue; }
++            if (q.Length >= 5)
++            {
++                int maxDist = q.Length >= 8 ? 2 : 1;
++                if (tokens.Any(tok => Distance(q, tok, maxDist) <= maxDist)) { score += 4; continue; }
++            }
++            return 0;
++        }
++        if (string.Join(' ', queryWords) == stem || string.Concat(queryWords) == Regex.Replace(stem, @"\s+", "")) score += 5;
++        return score;
++    }
++
++    private static int Distance(string a, string b, int limit)
++    {
++        if (Math.Abs(a.Length - b.Length) > limit) return limit + 1;
++        var prev = Enumerable.Range(0, b.Length + 1).ToArray();
++        var cur = new int[b.Length + 1];
++        for (int i = 1; i <= a.Length; i++)
++        {
++            cur[0] = i;
++            int rowMin = cur[0];
++            for (int j = 1; j <= b.Length; j++)
++            {
++                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
++                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
++                if (cur[j] < rowMin) rowMin = cur[j];
++            }
++            if (rowMin > limit) return limit + 1;
++            (prev, cur) = (cur, prev);
++        }
++        return prev[b.Length];
++    }
++
++    /// <summary>Parses relative Uzbek/English/Russian date words or ISO YYYY-MM-DD into an inclusive start / exclusive end range.</summary>
++    public static (DateTime? From, DateTime? To) ParseDateFilter(string? filter, DateTime today, string? after = null, string? before = null)
++    {
++        var day = today.Date;
++        DateTime? from = null, to = null;
++        var k = Normalize(filter ?? "").Trim();
++        switch (k)
++        {
++            case "today" or "bugun" or "bugungi" or "segodnya":
++                from = day; to = day.AddDays(1); break;
++            case "yesterday" or "kecha" or "kechagi" or "vchera":
++                from = day.AddDays(-1); to = day; break;
++            case "last_week" or "last week" or "oxirgi hafta" or "otgan hafta" or "hafta" or "nedelya":
++                from = day.AddDays(-7); to = day.AddDays(1); break;
++            case "this_week" or "bu hafta" or "shu hafta":
++                int diff = ((int)day.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
++                from = day.AddDays(-diff); to = day.AddDays(1); break;
++            case "this_month" or "bu oy" or "shu oy":
++                from = new DateTime(day.Year, day.Month, 1); to = day.AddDays(1); break;
++            case "last_month" or "oxirgi oy" or "otgan oy" or "30 days":
++                from = day.AddDays(-30); to = day.AddDays(1); break;
++            default:
++                if (DateTime.TryParseExact(k, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var exact))
++                { from = exact.Date; to = exact.Date.AddDays(1); }
++                break;
++        }
++        if (DateTime.TryParseExact((after ?? "").Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var a))
++            from = a.Date;
++        if (DateTime.TryParseExact((before ?? "").Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var b))
++            to = b.Date.AddDays(1);
++        return (from, to);
++    }
++
++    public static bool MatchesDate(DateTime lastWriteTime, DateTime? from, DateTime? to) =>
++        (from == null || lastWriteTime >= from.Value) && (to == null || lastWriteTime < to.Value);
++
++    /// <summary>Sanitizes query text into plain alphanumeric terms safe for Windows Search SQL CONTAINS().</summary>
++    public static string[] SanitizeIndexWords(string query) =>
++        Regex.Matches(query ?? "", @"[\p{L}\p{N}]{2,}")
++             .Select(m => m.Value)
++             .Distinct(StringComparer.OrdinalIgnoreCase)
++             .Take(6)
++             .ToArray();
++
++    /// <summary>Queries the Windows Search index (SystemIndex) inside allowed roots via late-bound ADODB. Returns empty list if unavailable.</summary>
++    public static List<string> QueryWindowsIndex(string query, IReadOnlyList<string> roots, int maxResults = 30)
++    {
++        if (!OperatingSystem.IsWindows()) return [];
++        var words = SanitizeIndexWords(query);
++        if (words.Length == 0 || roots.Count == 0) return [];
++        var prog = Type.GetTypeFromProgID("ADODB.Connection");
++        if (prog == null) return [];
++        dynamic? conn = null;
++        dynamic? rs = null;
++        var results = new List<string>();
++        try
++        {
++            var scopes = string.Join(" OR ", roots.Select(r => $"SCOPE='file:{r.Replace('\\', '/').Replace("'", "''")}'"));
++            var contains = string.Join(" AND ", words.Select(w => $"\"{w}\""));
++            var sql = $"SELECT TOP {Math.Clamp(maxResults, 1, 60)} System.ItemPathDisplay FROM SystemIndex WHERE ({scopes}) AND CONTAINS('{contains}')";
++            conn = Activator.CreateInstance(prog)!;
++            conn.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';");
++            rs = conn.Execute(sql);
++            while (!rs.EOF && results.Count < maxResults)
++            {
++                string? path = rs.Fields["System.ItemPathDisplay"]?.Value as string;
++                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path) && !Paths.IsSecret(path) && roots.Any(r => Paths.IsInside(path, r)))
++                    results.Add(path);
++                rs.MoveNext();
++            }
++        }
++        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or ArgumentException) { }
++        finally
++        {
++            try { rs?.Close(); } catch { }
++            try { conn?.Close(); } catch { }
++        }
++        return results;
++    }
++
++    public static bool CanSearchContent(string path)
++    {
++        try
++        {
++            var ext = Path.GetExtension(path).ToLowerInvariant();
++            return ContentExt.Contains(ext) && new FileInfo(path).Length is > 0 and <= 5_000_000;
++        }
++        catch { return false; }
++    }
++
++    public static bool SearchInsideFile(string path, IReadOnlyList<string> normWords)
++    {
++        if (normWords.Count == 0 || !CanSearchContent(path) || Paths.IsSecret(path)) return false;
++        try
++        {
++            var text = Normalize(DocReader.Read(path, 25_000, 10));
++            return normWords.All(w => text.Contains(w, StringComparison.Ordinal));
++        }
++        catch { return false; }
++    }
++
++    public static string FormatMatches(IReadOnlyList<(FileSystemInfo Info, string How)> found, Func<long, string> formatSize)
++    {
++        if (found.Count == 0) return "No files found. Try fewer words, a date filter (today/yesterday/last_week), or another folder.";
++        var lines = found.Select(f =>
++            $"{f.Info.FullName}  ({(f.Info is FileInfo file ? formatSize(file.Length) : "folder")}, {f.Info.LastWriteTime:yyyy-MM-dd}{(f.How.Length > 0 ? ", " + f.How : "")})");
++        var text = string.Join("\n", lines);
++        if (found.Count >= 2)
++            text += "\n[Multiple files match: ask the user which one they mean before opening, reading, or modifying it.]";
++        return text;
++    }
++}
+diff --git a/app/Eychi/Core/FileTools.cs b/app/Eychi/Core/FileTools.cs
+index 7103763..680469b 100644
+--- a/app/Eychi/Core/FileTools.cs
++++ b/app/Eychi/Core/FileTools.cs
+@@ -84,45 +84,87 @@ public static class FileTools
+             }));
+ 
+         r.Add(new ToolDef("find_files",
+-            "Search by file name in Documents, Desktop, Downloads, Pictures and the Eychi folder (or inside one folder). All words in the query must appear in the name. Newest first.",
+-            Arg.Schema("""{"type":"object","properties":{"query":{"type":"string"},"folder":{"type":"string"},"extension":{"type":"string","description":"e.g. pdf or docx"}},"required":["query"]}"""),
+-            a => "Fayl qidirilmoqda: " + a.Str("query", false, 60),
++            "Search by file name (forgives Uzbek apostrophes and small typos), optional date filter (today/yesterday/last_week/this_month/YYYY-MM-DD/bugun/kecha), and file contents via Windows Search index + text fallback. Newest first.",
++            Arg.Schema("""{"type":"object","properties":{"query":{"type":"string"},"folder":{"type":"string"},"extension":{"type":"string","description":"e.g. pdf or docx"},"date":{"type":"string","description":"today|yesterday|last_week|this_week|this_month|YYYY-MM-DD|bugun|kecha"},"after":{"type":"string","description":"YYYY-MM-DD"},"before":{"type":"string","description":"YYYY-MM-DD"},"content":{"type":"boolean","description":"also search inside files"}}}"""),
++            a => "Fayl qidirilmoqda: " + Arg.Cut(a.Str("query", false, 60) + " " + a.Str("date", false, 20), 60).Trim(),
+             async (a, ctx) =>
+             {
+-                var words = a.Str("query").ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
++                var query = a.Str("query", false, 200).Trim();
++                var words = FileSearch.QueryWords(query);
+                 var ext = a.Str("extension", false, 10).Trim('.', ' ').ToLowerInvariant();
++                var dateFilter = a.Str("date", false, 30);
++                var (from, to) = FileSearch.ParseDateFilter(dateFilter, DateTime.Today, a.Str("after", false, 20), a.Str("before", false, 20));
++                if (words.Length == 0 && ext.Length == 0 && from == null && to == null)
++                    throw new ToolException("Give a query, extension, or date filter (e.g. yesterday).");
++                bool wantContent = a.Bool("content");
+                 var roots = a.Str("folder", false, 500).Length > 0
+                     ? new[] { FullChecked(a.Str("folder", true, 500), true) }
+                     : new[] { ctx.OutputFolder }.Concat(Paths.FriendlyFolders).Where(Directory.Exists).ToArray();
+                 foreach (var rt in roots) await AllowOutside(ctx, rt, "Eychi odatiy papkalardan tashqarida qidirmoqchi");
+                 var found = await Task.Run(() =>
+                 {
+-                    var list = new List<FileSystemInfo>();
++                    var scored = new Dictionary<string, (FileSystemInfo Info, int Score, string How)>(StringComparer.OrdinalIgnoreCase);
++                    var candidates = new List<FileInfo>();
+                     var stop = Stopwatch.StartNew();
+                     void Walk(string dir, int depth)
+                     {
+-                        if (depth > 6 || stop.ElapsedMilliseconds > 8000 || list.Count >= 300 || Paths.IsSecret(dir)) return;
++                        if (depth > 6 || stop.ElapsedMilliseconds > 8000 || scored.Count >= 300 || Paths.IsSecret(dir)) return;
+                         IEnumerable<FileSystemInfo> items;
+                         try { items = new DirectoryInfo(dir).EnumerateFileSystemInfos().ToList(); } catch { return; }
+                         foreach (var it in items)
+                         {
+                             ctx.Ct.ThrowIfCancellationRequested();
+                             if (it.Attributes.HasFlag(FileAttributes.Hidden) || it.Attributes.HasFlag(FileAttributes.System)) continue;
+-                            var name = it.Name.ToLowerInvariant();
++                            bool dateOk = FileSearch.MatchesDate(it.LastWriteTime, from, to);
+                             if (it is DirectoryInfo d)
+                             {
+-                                if (ext.Length == 0 && words.All(name.Contains) && !Paths.IsSecret(d.FullName)) list.Add(d);
++                                if (ext.Length == 0 && words.Length > 0 && dateOk && !Paths.IsSecret(d.FullName))
++                                {
++                                    int ds = FileSearch.ScoreName(d.Name, words);
++                                    if (ds > 0) scored[d.FullName] = (d, ds, "");
++                                }
+                                 Walk(d.FullName, depth + 1);
+                                 continue;
+                             }
+-                            if (words.All(name.Contains) && (ext.Length == 0 || name.EndsWith("." + ext))) list.Add(it);
++                            if (ext.Length > 0 && !it.Name.EndsWith("." + ext, StringComparison.OrdinalIgnoreCase)) continue;
++                            if (!dateOk) continue;
++                            int ns = FileSearch.ScoreName(it.Name, words);
++                            if (ns > 0) scored[it.FullName] = (it, ns, "");
++                            else if (words.Length > 0 && candidates.Count < 80 && it is FileInfo fi && FileSearch.CanSearchContent(fi.FullName))
++                                candidates.Add(fi);
+                         }
+                     }
+                     foreach (var rt in roots) Walk(rt, 0);
+-                    return list.OrderByDescending(f => f.LastWriteTime).Take(40).ToList();
++
++                    if (words.Length > 0 && (wantContent || scored.Count == 0))
++                    {
++                        foreach (var idxPath in FileSearch.QueryWindowsIndex(query, roots))
++                        {
++                            if (scored.ContainsKey(idxPath) || Paths.IsSecret(idxPath)) continue;
++                            if (ext.Length > 0 && !idxPath.EndsWith("." + ext, StringComparison.OrdinalIgnoreCase)) continue;
++                            var fi = new FileInfo(idxPath);
++                            if (!fi.Exists || !FileSearch.MatchesDate(fi.LastWriteTime, from, to)) continue;
++                            scored[idxPath] = (fi, 3, "index match");
++                        }
++                        int scanned = 0;
++                        foreach (var fi in candidates.OrderByDescending(f => f.LastWriteTime))
++                        {
++                            ctx.Ct.ThrowIfCancellationRequested();
++                            if (scored.ContainsKey(fi.FullName)) continue;
++                            if (++scanned > 60 || stop.ElapsedMilliseconds > 12_000) break;
++                            if (FileSearch.SearchInsideFile(fi.FullName, words))
++                                scored[fi.FullName] = (fi, 2, "content match");
++                        }
++                    }
++                    return scored.Values
++                        .OrderByDescending(x => x.Score)
++                        .ThenByDescending(x => x.Info.LastWriteTime)
++                        .Take(40)
++                        .Select(x => (x.Info, x.How))
++                        .ToList();
+                 }, ctx.Ct);
+-                if (found.Count == 0) return "No files found. Try fewer or different words, or another spelling.";
+-                return Untrusted("file search", string.Join("\n", found.Select(f => $"{f.FullName}  ({(f is FileInfo file ? Size(file.Length) : "folder")}, {f.LastWriteTime:yyyy-MM-dd})")));
++                if (found.Count == 0) return FileSearch.FormatMatches(found, Size);
++                return Untrusted("file search", FileSearch.FormatMatches(found, Size));
+             }));
+ 
+         r.Add(new ToolDef("file_operation",
+diff --git a/tests/Eychi.Tests/FileSkillTests.cs b/tests/Eychi.Tests/FileSkillTests.cs
+index 6513639..a2411c4 100644
+--- a/tests/Eychi.Tests/FileSkillTests.cs
++++ b/tests/Eychi.Tests/FileSkillTests.cs
+@@ -1,4 +1,5 @@
+ using Eychi.Models;
++using System.Text.Json;
+ using Eychi.Services;
+ 
+ public static class FileSkillTests
+@@ -187,5 +188,45 @@ public static class FileSkillTests
+         if (File.Exists(copiedTarget)) File.Delete(copiedTarget);
+         if (Directory.Exists(createdDir)) Directory.Delete(createdDir, true);
+         Directory.Delete(work, true);
++
++        // Part 10: FileSearch (apostrophes, typos, date filters, SQL sanitization, content fallback, ambiguity prompt)
++        Check(FileSearch.ScoreName("O‘quvchilar_jadvali.xlsx", FileSearch.QueryWords("o'quvchi")) > 0, "p10: apostrophe variants match");
++        Check(FileSearch.ScoreName("O‘quvchilar_jadvali.xlsx", FileSearch.QueryWords("oquvchi")) > 0, "p10: omitted apostrophe matches");
++        Check(FileSearch.ScoreName("O‘quvchilar_jadvali.xlsx", FileSearch.QueryWords("ўқувчи")) > 0, "p10: Cyrillic Uzbek matches Latin file");
++        Check(FileSearch.ScoreName("Taqdimot.pptx", FileSearch.QueryWords("taqdmiot")) > 0, "p10: small typo (transposition/edit<=2) matches");
++        Check(FileSearch.ScoreName("O‘quvchilar.docx", FileSearch.QueryWords("oquvchlar")) > 0, "p10: missing letter typo matches");
++        Check(FileSearch.ScoreName("dog.txt", FileSearch.QueryWords("cat")) == 0, "p10 negative: short unrelated word does not match");
++        Check(FileSearch.ScoreName("O‘quvchilar.docx", FileSearch.QueryWords("oquvchi")) > FileSearch.ScoreName("O‘quvchilar.docx", FileSearch.QueryWords("oquvchlar")), "p10: exact match outranks typo match");
++
++        var today = new DateTime(2026, 12, 26);
++        var (yFrom, yTo) = FileSearch.ParseDateFilter("kechagi", today);
++        Check(yFrom == new DateTime(2026, 12, 25) && yTo == new DateTime(2026, 12, 26), "p10: 'kechagi' parses to yesterday range");
++        Check(FileSearch.MatchesDate(new DateTime(2026, 12, 25, 23, 59, 0), yFrom, yTo) && !FileSearch.MatchesDate(new DateTime(2026, 12, 26, 0, 0, 0), yFrom, yTo), "p10: date filter end is exclusive");
++        var (lwFrom, _) = FileSearch.ParseDateFilter("last_week", today);
++        Check(lwFrom == new DateTime(2026, 12, 19), "p10: last_week range");
++        var sqlTerms = FileSearch.SanitizeIndexWords("dars'; DROP TABLE SystemIndex; --");
++        Check(sqlTerms.All(w => w.All(char.IsLetterOrDigit)) && !string.Join(' ', sqlTerms).Contains('\''), "p10 security: Windows Search index terms strip SQL punctuation");
++
++        var p10Dir = Path.Combine(AppContext.BaseDirectory, "p10-" + Guid.NewGuid().ToString("N")[..8]);
++        Directory.CreateDirectory(p10Dir);
++        try
++        {
++            var f1 = Path.Combine(p10Dir, "alpha.txt"); File.WriteAllText(f1, "Fotosintez darsi rejasi O'quvchilar uchun");
++            var f2 = Path.Combine(p10Dir, "o‘quvchi_test_1.txt"); File.WriteAllText(f2, "bir");
++            var f3 = Path.Combine(p10Dir, "o‘quvchi_test_2.txt"); File.WriteAllText(f3, "ikki");
++            File.SetLastWriteTime(f2, DateTime.Today.AddDays(-1).AddHours(12));
++            File.SetLastWriteTime(f3, DateTime.Today.AddDays(-5));
++            var ft = new ToolRegistry(); FileTools.Register(ft);
++            var fctx = new ToolContext { Gate = new Gate(), OutputFolder = p10Dir, Ct = default };
++            async Task<string> Find(string json) { using var d = JsonDocument.Parse(json); return await ToolRunner.Run(ft.Find("find_files")!, d.RootElement.Clone(), fctx); }
++
++            var contentHit = await Find(JsonSerializer.Serialize(new { query = "fotosintez", folder = p10Dir }));
++            Check(contentHit.Contains("alpha.txt") && contentHit.Contains("match"), "p10: content fallback finds file by text inside it");
++            var dateHit = await Find(JsonSerializer.Serialize(new { query = "", date = "yesterday", folder = p10Dir }));
++            Check(dateHit.Contains("o‘quvchi_test_1.txt") && !dateHit.Contains("o‘quvchi_test_2.txt"), "p10: date=yesterday filters strictly to yesterday");
++            var twoHits = await Find(JsonSerializer.Serialize(new { query = "o'quvchi test", folder = p10Dir }));
++            Check(twoHits.Contains("o‘quvchi_test_1.txt") && twoHits.Contains("o‘quvchi_test_2.txt") && twoHits.Contains("ask the user"), "p10: two matches instruct AI to ask the user");
++        }
++        finally { try { Directory.Delete(p10Dir, true); } catch { } }
+     }
+ }

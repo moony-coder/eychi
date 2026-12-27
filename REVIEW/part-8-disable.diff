@@ -1,0 +1,44 @@
+diff --git a/app/Eychi/Core/AgentEngine.cs b/app/Eychi/Core/AgentEngine.cs
+index 3c7883c..b3ee7d4 100644
+--- a/app/Eychi/Core/AgentEngine.cs
++++ b/app/Eychi/Core/AgentEngine.cs
+@@ -572,14 +572,12 @@ public sealed class AgentEngine : ITaskEngine
+                 // A stuck agent repeats actions that do nothing. Tools mark such results [no-change]: warn at 3 in a row, stop at 7.
+                 var effect = LoopGuard.Of(name, result);
+                 if (effect == LoopGuard.Effect.Nothing) noChange++; else if (effect == LoopGuard.Effect.Changed) noChange = 0;
++                // Part 8 live PC result (2026-12-26): toggling DeepSeek thinking ON mid-turn triggered HTTP 400
++                // ("The `reasoning_content` in the thinking mode must be passed back to the API.") on 8 tasks,
++                // because earlier non-thinking tool-call messages had no reasoning_content. Keep thinking disabled
++                // and rely on RECOVERY/LOOP/STALL hints instead.
+                 if (result.StartsWith("ERROR", StringComparison.Ordinal) || effect == LoopGuard.Effect.Nothing || LoopGuard.IsRefusal(result))
+-                {
+-                    if (!thinking) { thinking = true; _log.Write("think", "on"); }
+-                }
+-                else if (thinking && effect == LoopGuard.Effect.Changed && !result.StartsWith("DENIED", StringComparison.Ordinal))
+-                {
+-                    thinking = false; _log.Write("think", "off");
+-                }
++                    _log.Write("recover", $"{name}: {effect}");
+                 if (LoopGuard.IsRefusal(result)) strikes++;
+                 var times = tool?.Name is "act" or "click_control" ? RepeatedStep(ctx.Trace, loopFrom) : 0;
+                 if (times >= 5) strikes++;
+diff --git a/tests/Eychi.Tests/StreamBatchTests.cs b/tests/Eychi.Tests/StreamBatchTests.cs
+index 80530f1..1ebd2c5 100644
+--- a/tests/Eychi.Tests/StreamBatchTests.cs
++++ b/tests/Eychi.Tests/StreamBatchTests.cs
+@@ -235,10 +235,12 @@ public static class StreamBatchTests
+         await RunEngine(eng, "sinov");
+         var b1 = Parse(fb.Bodies[0])!; var b2 = Parse(fb.Bodies[1])!; var b3 = Parse(fb.Bodies[2])!; var b4 = Parse(fb.Bodies[3])!;
+         Check(b1["thinking"]!["type"]!.GetValue<string>() == "disabled" && b1["temperature"] != null, "p8 stream: step 1 starts with thinking disabled + temperature");
+-        Check(b2["thinking"]!["type"]!.GetValue<string>() == "enabled" && b2["temperature"] == null && b2["max_tokens"]!.GetValue<int>() == DeepSeek.MaxTokens, "p8 stream: dead click turns thinking ON, omits temperature, raises max_tokens");
++        Check(b2["thinking"]!["type"]!.GetValue<string>() == "disabled" && b2["temperature"] != null, "p8 stream: dead click keeps thinking disabled mid-turn (avoids live HTTP 400)");
+         Check(b2["messages"]!.AsArray().Any(m => m!["role"]!.GetValue<string>() == "assistant" && m["tool_calls"] != null && !m.AsObject().ContainsKey("reasoning_content")), "p8 stream: prior non-thinking tool-call msg is NOT retroactively rewritten (keeps prompt cache prefix)");
+-        Check(b3["thinking"]!["type"]!.GetValue<string>() == "enabled" && fb.Bodies[2].Contains("THINK-STREAM-2"), "p8 stream: error keeps thinking ON and resends reasoning_content");
+-        Check(b4["thinking"]!["type"]!.GetValue<string>() == "disabled" && fb.Bodies[3].Contains("THINK-STREAM-2") && fb.Bodies[3].Contains("THINK-STREAM-3"), "p8 stream: progress turns thinking OFF while keeping prior reasoning_content");
++        Check(b3["thinking"]!["type"]!.GetValue<string>() == "disabled" && fb.Bodies[2].Contains("THINK-STREAM-2"), "p8 stream: error keeps thinking disabled and still resends any reasoning_content");
++        Check(b4["thinking"]!["type"]!.GetValue<string>() == "disabled" && fb.Bodies[3].Contains("THINK-STREAM-2") && fb.Bodies[3].Contains("THINK-STREAM-3"), "p8 stream: progress keeps thinking OFF while keeping prior reasoning_content");
++        var explicitThink = DeepSeek.Payload("sys", [], new JsonArray(), null, true, thinking: true);
++        Check(explicitThink["thinking"]!["type"]!.GetValue<string>() == "enabled" && explicitThink["temperature"] == null && explicitThink["max_tokens"]!.GetValue<int>() == DeepSeek.MaxTokens, "p8 payload: explicit thinking=true omits temperature and raises max_tokens");
+ 
+         // B: Non-streaming + history compaction (CompactAboveChars = 0)
+         var oldEnv = Environment.GetEnvironmentVariable("EYCHI_STREAM");

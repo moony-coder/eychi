@@ -1,0 +1,271 @@
+diff --git a/app/Eychi/Core/ScreenText.cs b/app/Eychi/Core/ScreenText.cs
+index c88cd40..4679f47 100644
+--- a/app/Eychi/Core/ScreenText.cs
++++ b/app/Eychi/Core/ScreenText.cs
+@@ -9,14 +9,79 @@ public sealed record OcrRow(IReadOnlyList<OcrWordBox> Words)
+     public string Text => string.Join(' ', Words.Select(w => w.Text));
+ }
+ 
++/// <summary>One numbered OCR target box (pixel coords relative to the captured region).</summary>
++public sealed record MarkTarget(int Id, string Text, double X, double Y, double W, double H);
++
++/// <summary>Active numbered screenshot targets scoped to the view they were captured from.</summary>
++public sealed record ScreenMarkSet(IReadOnlyList<MarkTarget> Marks, int ViewX, int ViewY, int ViewW, int ViewH);
++
+ /// <summary>Turns OCR words into what the AI reads and what Eychi can click.</summary>
+ public static class ScreenText
+ {
+     public const int MaxRows = 120;
++    public const int MaxMarks = 60;
+ 
+     /// <summary>Is there enough text that it can stand in for a picture?</summary>
+     public static bool Enough(IReadOnlyList<OcrRow> rows) => rows.Count >= 3 && rows.Sum(r => r.Text.Length) >= 40;
+ 
++    /// <summary>Builds numbered clickable OCR boxes. Wide horizontal gaps split toolbar items into separate marks.</summary>
++    public static List<MarkTarget> BuildMarks(IReadOnlyList<OcrRow> rows, int maxMarks = MaxMarks)
++    {
++        var raw = new List<(string Text, double X, double Y, double W, double H)>();
++        foreach (var r in rows)
++        {
++            if (r.Words.Count == 0) continue;
++            var ordered = r.Words.OrderBy(w => w.X).ToList();
++            double avgH = Math.Max(8, ordered.Average(w => w.H));
++            double gapLimit = Math.Max(22, avgH * 1.8);
++            var group = new List<OcrWordBox> { ordered[0] };
++            void Flush()
++            {
++                var txt = string.Join(' ', group.Select(w => w.Text)).Trim();
++                if (txt.Any(char.IsLetterOrDigit))
++                {
++                    double minX = group.Min(w => w.X), minY = group.Min(w => w.Y);
++                    double maxX = group.Max(w => w.X + w.W), maxY = group.Max(w => w.Y + w.H);
++                    raw.Add((Mask(txt), minX, minY, Math.Max(1, maxX - minX), Math.Max(1, maxY - minY)));
++                }
++                group.Clear();
++            }
++            for (int i = 1; i < ordered.Count; i++)
++            {
++                var prev = ordered[i - 1]; var cur = ordered[i];
++                if (cur.X - (prev.X + prev.W) > gapLimit || group.Count >= 5) Flush();
++                group.Add(cur);
++            }
++            Flush();
++        }
++        var sorted = raw.OrderBy(b => (int)(b.Y / 12)).ThenBy(b => b.X).ToList();
++        var marks = new List<MarkTarget>();
++        foreach (var b in sorted)
++        {
++            double cx = b.X + b.W / 2, cy = b.Y + b.H / 2;
++            bool dup = marks.Any(m => Math.Abs((m.X + m.W / 2) - cx) <= 8 && Math.Abs((m.Y + m.H / 2) - cy) <= 8);
++            if (dup) continue;
++            marks.Add(new MarkTarget(marks.Count + 1, Arg.Cut(b.Text, 80), b.X, b.Y, b.W, b.H));
++            if (marks.Count >= maxMarks) break;
++        }
++        return marks;
++    }
++
++    /// <summary>Short masked legend matching the numbers drawn on the screenshot.</summary>
++    public static string FormatMarks(IReadOnlyList<MarkTarget> marks) =>
++        string.Join("\n", marks.Select(m => $"[{m.Id}] \"{Arg.Cut(Mask(m.Text), 60)}\""));
++
++    /// <summary>Turns a mark number from the latest numbered screenshot into real desktop pixels, or null if invalid/out of bounds.</summary>
++    public static (int Px, int Py, string Text)? ResolveMark(ScreenMarkSet? set, int id)
++    {
++        if (set == null || id < 1 || set.ViewW <= 0 || set.ViewH <= 0) return null;
++        var m = set.Marks.FirstOrDefault(x => x.Id == id);
++        if (m == null) return null;
++        double cx = m.X + m.W / 2, cy = m.Y + m.H / 2;
++        if (cx < 0 || cy < 0 || cx >= set.ViewW || cy >= set.ViewH) return null;
++        return (set.ViewX + (int)Math.Round(cx), set.ViewY + (int)Math.Round(cy), m.Text);
++    }
++
+     /// <summary>Card-like numbers never leave the PC.</summary>
+     public static string Mask(string s) => Regex.Replace(s, @"(?<!\d)(?:\d[ \-]?){12,18}\d(?!\d)", "‹number hidden›");
+ 
+diff --git a/app/Eychi/Core/Tooling.cs b/app/Eychi/Core/Tooling.cs
+index 70089c6..b5d93c9 100644
+--- a/app/Eychi/Core/Tooling.cs
++++ b/app/Eychi/Core/Tooling.cs
+@@ -143,6 +143,8 @@ public sealed class ToolContext
+     public ScreenFrame? PendingFrame { get; private set; }
+     /// <summary>Set by the engine: the screenshot the AI still has in the conversation (null = none).</summary>
+     public ScreenFrame? ShownFrame { get; set; }
++    /// <summary>Active OCR numbered screenshot boxes for this task (Part 9); cleared after clicking.</summary>
++    public ScreenMarkSet? Marks { get; set; }
+ 
+     /// <summary>Attaches a screenshot unless the AI already has this exact picture. False = not attached.</summary>
+     public bool OfferScreenshot(string dataUrl, ScreenFrame frame)
+diff --git a/app/Eychi/Services/UiTools.Ocr.cs b/app/Eychi/Services/UiTools.Ocr.cs
+index ddb15cd..1ce6c51 100644
+--- a/app/Eychi/Services/UiTools.Ocr.cs
++++ b/app/Eychi/Services/UiTools.Ocr.cs
+@@ -52,15 +52,62 @@ public static partial class UiTools
+         return (rows, view);
+     }
+ 
++    /// <summary>Captures <paramref name="v"/> with numbered OCR badges drawn on likely targets (Part 9 Set-of-Mark).</summary>
++    private static (string dataUrl, ScreenFrame frame) CaptureMarked(View v, IReadOnlyList<MarkTarget> marks)
++    {
++        using var full = new System.Drawing.Bitmap(v.W, v.H, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
++        using (var g = System.Drawing.Graphics.FromImage(full)) g.CopyFromScreen(v.X, v.Y, 0, 0, new System.Drawing.Size(v.W, v.H));
++        double k = Math.Min(1.0, 1280.0 / Math.Max(v.W, v.H));
++        using var small = new System.Drawing.Bitmap(Math.Max(1, (int)(v.W * k)), Math.Max(1, (int)(v.H * k)), System.Drawing.Imaging.PixelFormat.Format24bppRgb);
++        using (var g = System.Drawing.Graphics.FromImage(small))
++        {
++            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
++            g.DrawImage(full, 0, 0, small.Width, small.Height);
++            using var pen = new System.Drawing.Pen(System.Drawing.Color.FromArgb(220, 229, 57, 53), 1.5f);
++            using var badgeBg = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(235, 211, 47, 47));
++            using var badgeFg = new System.Drawing.SolidBrush(System.Drawing.Color.White);
++            using var font = new System.Drawing.Font("Segoe UI", 8.5f, System.Drawing.FontStyle.Bold);
++            foreach (var m in marks)
++            {
++                float bx = (float)(m.X * k), by = (float)(m.Y * k), bw = Math.Max(6, (float)(m.W * k)), bh = Math.Max(6, (float)(m.H * k));
++                g.DrawRectangle(pen, bx, by, bw, bh);
++                var label = m.Id.ToString();
++                var sz = g.MeasureString(label, font);
++                float lx = Math.Max(0, Math.Min(small.Width - sz.Width - 2, bx - 2));
++                float ly = Math.Max(0, by - sz.Height * 0.7f);
++                g.FillRectangle(badgeBg, lx, ly, sz.Width + 2, sz.Height - 1);
++                g.DrawString(label, font, badgeFg, lx + 1, ly);
++            }
++        }
++        var jpeg = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(e => e.MimeType == "image/jpeg");
++        using var parameters = new System.Drawing.Imaging.EncoderParameters(1);
++        parameters.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 68L);
++        using var ms = new MemoryStream();
++        small.Save(ms, jpeg, parameters);
++        return ("data:image/jpeg;base64," + Convert.ToBase64String(ms.ToArray()), Signature(small, v));
++    }
++
+     /// <summary>The middle step between the control list and a screenshot. Null = OCR is not available or found too little.</summary>
+     private static async Task<string?> OcrFallback(ToolContext ctx)
+     {
+         try
+         {
+             var (rows, view) = await ReadWindowOcr(ctx);
+-            return ScreenText.Enough(rows)
+-                ? " Few controls, so the window's text was read on this PC (click one with screen_text click:'words'):\n" + FileTools.Untrusted("screen text", ScreenText.Format(rows, view.W, view.H))
+-                : null;
++            if (!ScreenText.Enough(rows)) return null;
++            var marks = ScreenText.BuildMarks(rows);
++            if (marks.Count >= 3)
++            {
++                try
++                {
++                    var (url, frame) = await Task.Run(() => CaptureMarked(view, marks), ctx.Ct);
++                    ctx.Marks = new ScreenMarkSet(marks, view.X, view.Y, view.W, view.H);
++                    ctx.OfferScreenshot(url, frame);
++                    ctx.Log?.Write("ocr-marks", $"{marks.Count} marks");
++                    return " Few controls, so OCR drew numbers on the window (click one with mouse_click mark:N, or screen_text click:'words'):\n" + FileTools.Untrusted("screen marks", ScreenText.FormatMarks(marks));
++                }
++                catch (Exception e) when (e is System.ComponentModel.Win32Exception or ExternalException or ArgumentException) { }
++            }
++            return " Few controls, so the window's text was read on this PC (click one with screen_text click:'words'):\n" + FileTools.Untrusted("screen text", ScreenText.Format(rows, view.W, view.H));
+         }
+         catch (Exception e) when (e is ToolException or COMException or ElementNotAvailableException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or ExternalException) { return null; }
+     }
+diff --git a/app/Eychi/Services/UiTools.Screen.cs b/app/Eychi/Services/UiTools.Screen.cs
+index f8ce0a2..f344cf0 100644
+--- a/app/Eychi/Services/UiTools.Screen.cs
++++ b/app/Eychi/Services/UiTools.Screen.cs
+@@ -594,11 +594,24 @@ public static partial class UiTools
+             "Take a screenshot of the screen (all monitors) and look at it. The picture is attached right after this call. Use it first, to find what to click. " +
+             "For the mouse tools give x and y from 0 to 1000 on the picture (0,0 = top-left corner, 1000,1000 = bottom-right, 500,500 = centre). " +
+             "ZOOM: pass x1,y1,x2,y2 (0-1000 on the last picture) to see just that region in full detail - use it for small buttons, tiny text or dense toolbars; the next x,y then refer to the zoomed picture. Call without arguments to see everything again.",
+-            Arg.Schema("{\"type\":\"object\",\"properties\":{\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"x2\":{\"type\":\"integer\"},\"y2\":{\"type\":\"integer\"}}}"),
+-            a => a.ValueKind == JsonValueKind.Object && a.TryGetProperty("x1", out _) ? "Ekran kattalashtirilmoqda" : "Ekranga qaralmoqda",
++            Arg.Schema("{\"type\":\"object\",\"properties\":{\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"x2\":{\"type\":\"integer\"},\"y2\":{\"type\":\"integer\"},\"numbers\":{\"type\":\"boolean\",\"description\":\"draw numbered OCR boxes so mouse_click can click mark:N\"}}}"),
++            a => a.Bool("numbers") ? "Raqamlangan ekran o‘qilmoqda" : a.ValueKind == JsonValueKind.Object && a.TryGetProperty("x1", out _) ? "Ekran kattalashtirilmoqda" : "Ekranga qaralmoqda",
+             async (a, ctx) =>
+             {
+                 await Grant(ctx, false);
++                if (a.Bool("numbers"))
++                {
++                    var (rows, mview) = await ReadWindowOcr(ctx);
++                    var marks = ScreenText.BuildMarks(rows);
++                    if (marks.Count > 0)
++                    {
++                        var (murl, mframe) = await Task.Run(() => CaptureMarked(mview, marks), ctx.Ct);
++                        ctx.Marks = new ScreenMarkSet(marks, mview.X, mview.Y, mview.W, mview.H);
++                        ctx.OfferScreenshot(murl, mframe);
++                        return $"OK. Numbered screenshot attached ({marks.Count} OCR targets). Click one with mouse_click mark:N:\n" + FileTools.Untrusted("screen marks", ScreenText.FormatMarks(marks));
++                    }
++                }
++                ctx.Marks = null;
+                 var view = Desktop();
+                 if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("x1", out _) && a.TryGetProperty("y2", out _))
+                 {
+@@ -616,24 +629,37 @@ public static partial class UiTools
+ 
+         r.Add(new ToolDef("mouse_click",
+             "Move the real mouse pointer to a point of the last screenshot and click there; the user watches it glide and click. Eychi snaps to the exact middle of the button/tab/link/field under the point, so aim at the thing, not at its edge. " +
+-            "button 'right' opens a context menu; double:true opens files or selects a word. Buttons that send, pay, delete or confirm ask the user first." + Looks,
+-            Arg.Schema("{\"type\":\"object\",\"properties\":{" + XY + ",\"button\":{\"type\":\"string\",\"enum\":[\"left\",\"right\"]},\"double\":{\"type\":\"boolean\"},\"look\":{\"type\":\"boolean\"}},\"required\":[\"x\",\"y\"]}"),
++            "button 'right' opens a context menu; double:true opens files or selects a word. Or pass mark:N to click a numbered box from the last numbered screenshot. Buttons that send, pay, delete or confirm ask the user first." + Looks,
++            Arg.Schema("{\"type\":\"object\",\"properties\":{" + XY + ",\"mark\":{\"type\":\"integer\",\"description\":\"click numbered OCR target [N] from the last numbered screenshot\"},\"button\":{\"type\":\"string\",\"enum\":[\"left\",\"right\"]},\"double\":{\"type\":\"boolean\"},\"look\":{\"type\":\"boolean\"}}}"),
+             a => "Bosilmoqda",
+             async (a, ctx) =>
+             {
+                 await Grant(ctx, false);
+-                var (px, py) = ToPixels(a);
++                int px, py; string markLabel = "";
++                if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("mark", out _))
++                {
++                    int markId = a.Int("mark", 0, 0, 10000);
++                    if (ScreenText.ResolveMark(ctx.Marks, markId) is not { } hit)
++                        throw new ToolException($"Mark [{markId}] is not available (expired or out of range). Call look_screen with numbers:true first.");
++                    (px, py, markLabel) = hit;
++                }
++                else
++                {
++                    (px, py) = ToPixels(a);
++                }
+                 var (name, password, snap) = await ElementAt(px, py, ctx.Ct);
+                 if (password) throw new ToolException("That is a password field. Eychi never types into or clicks inside those.");
+-                if (name.Length > 0 && (RiskyName.IsMatch(name) || RiskWords.Element(null, name)))
+-                    await ctx.Ask(new ApprovalRequest("Eychi muhim tugmani bosmoqchi", $"«{Arg.Cut(name, 80)}»", null, true, BrowserSession.Consequential.IsMatch(name)));
+-                GuardSendButton(ctx, name);
++                var checkLabel = (markLabel + " " + name).Trim();
++                if (checkLabel.Length > 0 && (RiskyName.IsMatch(checkLabel) || RiskWords.Element(null, checkLabel)))
++                    await ctx.Ask(new ApprovalRequest("Eychi muhim tugmani bosmoqchi", $"«{Arg.Cut(checkLabel, 80)}»", null, true, BrowserSession.Consequential.IsMatch(checkLabel)));
++                GuardSendButton(ctx, checkLabel);
+                 double size = 40;
+                 if (snap is Rect box) { px = (int)Math.Round(box.X + box.Width / 2); py = (int)Math.Round(box.Y + box.Height / 2); size = Math.Min(box.Width, box.Height); }
+                 bool right = a.Str("button", false, 10).Equals("right", StringComparison.OrdinalIgnoreCase);
+-                await MoveAndClick(px, py, right, a.Bool("double"), ctx, name.Length > 0 ? "Bosilmoqda: " + Arg.Cut(name, 40) : "Bosilmoqda", size);
+-                ctx.Log?.Write("click", $"({px},{py}) {Arg.Cut(name, 60)}");
+-                return "OK. Clicked" + (name.Length > 0 ? $" «{Arg.Cut(name, 60)}»" : "") + "." + await AutoLook(a, ctx);
++                await MoveAndClick(px, py, right, a.Bool("double"), ctx, checkLabel.Length > 0 ? "Bosilmoqda: " + Arg.Cut(checkLabel, 40) : "Bosilmoqda", size);
++                ctx.Marks = null; // screen may have changed; never reuse stale numbers
++                ctx.Log?.Write("click", $"({px},{py}) {Arg.Cut(checkLabel, 60)}");
++                return "OK. Clicked" + (checkLabel.Length > 0 ? $" «{Arg.Cut(checkLabel, 60)}»" : "") + "." + await AutoLook(a, ctx);
+             }));
+ 
+         r.Add(new ToolDef("mouse_move",
+diff --git a/tests/Eychi.Tests/AnyAppTests.cs b/tests/Eychi.Tests/AnyAppTests.cs
+index 1b0af5b..4f96877 100644
+--- a/tests/Eychi.Tests/AnyAppTests.cs
++++ b/tests/Eychi.Tests/AnyAppTests.cs
+@@ -217,5 +217,21 @@ public static class AnyAppTests
+         app = new App("e1 [edit] First name", "e2 [edit] Email");
+         said = await Say(R, "type Ali into the First name field", app);
+         Check(said!.Contains("Filled") && app.Acts.Single().Contains("\"submit\":false"), "any app: fills the named field, no Enter");
++
++        // Part 9: OCR numbered screenshot marks (Set-of-Mark)
++        var ocrRows = new List<OcrRow>
++        {
++            new([new("File", 10, 10, 30, 16), new("Edit", 120, 10, 30, 16), new("Save", 230, 10, 36, 16), new("As", 272, 10, 18, 16)]),
++            new([new("|", 350, 10, 4, 16), new("4000", 10, 50, 40, 16), new("1234", 55, 50, 40, 16), new("5678", 100, 50, 40, 16), new("9010", 145, 50, 40, 16)]),
++            new([new("File", 12, 12, 28, 14)]) // duplicate overlapping center
++        };
++        var marks = ScreenText.BuildMarks(ocrRows);
++        Check(marks.Count == 4, $"p9: horizontal gap splits toolbar, groups 'Save As', drops '|', deduplicates overlap (got {marks.Count})");
++        Check(marks[0].Id == 1 && marks[0].Text == "File" && marks[1].Text == "Edit" && marks[2].Text == "Save As", "p9: mark numbering and labels in reading order");
++        Check(!ScreenText.FormatMarks(marks).Contains("4000") && ScreenText.FormatMarks(marks).Contains("number hidden"), "p9 security: card-like numbers masked in mark legend");
++        var set = new ScreenMarkSet(marks, 100, 200, 500, 300);
++        var hit = ScreenText.ResolveMark(set, 3);
++        Check(hit is { Text: "Save As" } && hit.Value.Px == 100 + 260 && hit.Value.Py == 200 + 18, "p9: ResolveMark converts mark ID to exact desktop pixels");
++        Check(ScreenText.ResolveMark(set, 0) == null && ScreenText.ResolveMark(set, 99) == null && ScreenText.ResolveMark(null, 1) == null, "p9 negative: invalid/stale mark IDs rejected");
+     }
+ }

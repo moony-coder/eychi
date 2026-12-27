@@ -1,0 +1,524 @@
+diff --git a/app/Eychi/Core/AgentEngine.cs b/app/Eychi/Core/AgentEngine.cs
+index 48f3fa1..33c22f7 100644
+--- a/app/Eychi/Core/AgentEngine.cs
++++ b/app/Eychi/Core/AgentEngine.cs
+@@ -189,6 +189,7 @@ public sealed class AgentEngine : ITaskEngine
+         double extraUsd = 0;
+         int guards = 0;
+         bool doubted = false; // the AI was already told once that its "done" has no proof // how often "done" was refused because the job was not finished
++        bool thinking = false; // Part 8: enabled after an error or dead click, disabled again after real progress
+         // A tool can end the task by itself (Esc pressed while Eychi controls the mouse): everything below uses this linked token.
+         using var stopSource = CancellationTokenSource.CreateLinkedTokenSource(ct);
+         ct = stopSource.Token;
+@@ -365,7 +366,7 @@ public sealed class AgentEngine : ITaskEngine
+             var shown = new StringBuilder(); long lastEmit = 0;
+             timer.ModelStart();
+             stat.AiCalls++;
+-            await foreach (var ev in Ask(ct).ReadAllAsync(ct))
++            await foreach (var ev in Ask(ct, thinking).ReadAllAsync(ct))
+             {
+                 if (ev.Kind == AskKind.Delta)
+                 {
+@@ -393,6 +394,7 @@ public sealed class AgentEngine : ITaskEngine
+             var content = reply!["content"]?.GetValue<string>() ?? "";
+             var calls = reply["tool_calls"] as JsonArray;
+             var assistant = new JsonObject { ["role"] = "assistant", ["content"] = content };
++            if (reply["reasoning_content"] is JsonValue rcv && rcv.TryGetValue<string>(out var rcs)) assistant["reasoning_content"] = rcs;
+             if (calls is { Count: > 0 }) assistant["tool_calls"] = calls.DeepClone();
+             _messages.Add(assistant);
+ 
+@@ -549,6 +551,14 @@ public sealed class AgentEngine : ITaskEngine
+                 // A stuck agent repeats actions that do nothing. Tools mark such results [no-change]: warn at 3 in a row, stop at 7.
+                 var effect = LoopGuard.Of(name, result);
+                 if (effect == LoopGuard.Effect.Nothing) noChange++; else if (effect == LoopGuard.Effect.Changed) noChange = 0;
++                if (result.StartsWith("ERROR", StringComparison.Ordinal) || effect == LoopGuard.Effect.Nothing || LoopGuard.IsRefusal(result))
++                {
++                    if (!thinking) { thinking = true; _log.Write("think", "on"); }
++                }
++                else if (thinking && effect == LoopGuard.Effect.Changed && !result.StartsWith("DENIED", StringComparison.Ordinal))
++                {
++                    thinking = false; _log.Write("think", "off");
++                }
+                 if (LoopGuard.IsRefusal(result)) strikes++;
+                 var times = tool?.Name is "act" or "click_control" ? RepeatedStep(ctx.Trace, loopFrom) : 0;
+                 if (times >= 5) strikes++;
+@@ -730,12 +740,12 @@ public sealed class AgentEngine : ITaskEngine
+     /// Asks DeepSeek for the next turn. The events arrive on a channel: text pieces while it writes (Delta; Reset = start the text again),
+     /// then exactly one Final (the whole message, with its tool calls) or one Problem.
+     /// </summary>
+-    private ChannelReader<AskEvent> Ask(CancellationToken ct)
++    private ChannelReader<AskEvent> Ask(CancellationToken ct, bool thinking = false)
+     {
+         var ch = Channel.CreateUnbounded<AskEvent>();
+         var context = Context();
+         var tools = Prompt.Compact(_tools.Schema(_groups));
+-        var payload = DeepSeek.Payload(Prompt.System(context) + Lessons.For(_messages) + (_jobAsked || _current?.UsedJob == true ? JobStore.Note() : ""), _messages, tools, context["progress"]?.ToString(), Streaming);
++        var payload = DeepSeek.Payload(Prompt.System(context) + Lessons.For(_messages) + (_jobAsked || _current?.UsedJob == true ? JobStore.Note() : ""), _messages, tools, context["progress"]?.ToString(), Streaming, thinking);
+         _ = Task.Run(async () =>
+         {
+             var w = ch.Writer;
+diff --git a/app/Eychi/Core/DeepSeek.cs b/app/Eychi/Core/DeepSeek.cs
+index 2a4ef9f..0fa23ea 100644
+--- a/app/Eychi/Core/DeepSeek.cs
++++ b/app/Eychi/Core/DeepSeek.cs
+@@ -48,7 +48,7 @@ public sealed class DeepSeek(HttpClient http)
+             ? ControlTokens : MaxTokens;
+     }
+ 
+-    public static JsonObject Payload(string system, IEnumerable<JsonObject> history, JsonArray tools, string? progress, bool stream)
++    public static JsonObject Payload(string system, IEnumerable<JsonObject> history, JsonArray tools, string? progress, bool stream, bool thinking = false)
+     {
+         var messages = new JsonArray { new JsonObject { ["role"] = "system", ["content"] = system } };
+         foreach (var m in history) messages.Add(m.DeepClone());
+@@ -56,9 +56,10 @@ public sealed class DeepSeek(HttpClient http)
+         if (progress is { Length: > 0 }) messages.Add(new JsonObject { ["role"] = "system", ["content"] = "PROGRESS SO FAR (older steps were removed)\n" + progress });
+         var p = new JsonObject
+         {
+-            ["model"] = Model, ["messages"] = messages, ["max_tokens"] = ReplyLimit(messages), ["temperature"] = 0.2,
+-            ["thinking"] = new JsonObject { ["type"] = "disabled" }
++            ["model"] = Model, ["messages"] = messages, ["max_tokens"] = thinking ? MaxTokens : ReplyLimit(messages),
++            ["thinking"] = new JsonObject { ["type"] = thinking ? "enabled" : "disabled" }
+         };
++        if (!thinking) p["temperature"] = 0.2;
+         if (tools.Count > 0) p["tools"] = tools;
+         if (stream) { p["stream"] = true; p["stream_options"] = new JsonObject { ["include_usage"] = true }; }
+         return p;
+diff --git a/app/Eychi/Core/SseAccumulator.cs b/app/Eychi/Core/SseAccumulator.cs
+index 497d2aa..1d8f0a7 100644
+--- a/app/Eychi/Core/SseAccumulator.cs
++++ b/app/Eychi/Core/SseAccumulator.cs
+@@ -10,6 +10,7 @@ namespace Eychi.Services;
+ public sealed class SseAccumulator
+ {
+     private readonly StringBuilder _text = new();
++    private readonly StringBuilder _reasoning = new();
+     private sealed class Call { public string Id = ""; public string Name = ""; public readonly StringBuilder Args = new(); }
+     private readonly List<Call> _calls = new();
+     private readonly Dictionary<int, Call> _byIndex = new();
+@@ -20,7 +21,8 @@ public sealed class SseAccumulator
+     /// <summary>The raw text of an error the provider sent inside the stream (null = none).</summary>
+     public string? Error { get; private set; }
+     public string Text => _text.ToString();
+-    public bool HasContent => _text.Length > 0 || _calls.Count > 0;
++    public string Reasoning => _reasoning.ToString();
++    public bool HasContent => _text.Length > 0 || _calls.Count > 0 || _reasoning.Length > 0;
+ 
+     /// <summary>Feeds one line of the stream. Returns the new text when the line carried some, otherwise null.</summary>
+     public string? Feed(string line)
+@@ -38,6 +40,7 @@ public sealed class SseAccumulator
+         if (choice["finish_reason"] is JsonValue fr && fr.TryGetValue<string>(out var f) && f.Length > 0) _finish = f;
+         if (choice["delta"] is not JsonObject delta) return null;
+         if (delta["tool_calls"] is JsonArray tcs) foreach (var tc in tcs) if (tc is JsonObject t) AddCall(t);
++        if (delta["reasoning_content"] is JsonValue rv && rv.TryGetValue<string>(out var rpiece) && rpiece.Length > 0) _reasoning.Append(rpiece);
+         if (delta["content"] is JsonValue cv && cv.TryGetValue<string>(out var piece) && piece.Length > 0) { _text.Append(piece); return piece; }
+         return null;
+     }
+@@ -67,6 +70,7 @@ public sealed class SseAccumulator
+     public string ToResponseJson()
+     {
+         var msg = new JsonObject { ["role"] = "assistant", ["content"] = _text.Length > 0 ? _text.ToString() : null };
++        if (_reasoning.Length > 0) msg["reasoning_content"] = _reasoning.ToString();
+         if (_calls.Count > 0)
+             msg["tool_calls"] = new JsonArray(_calls.Select(c => (JsonNode)new JsonObject
+             {
+diff --git a/app/Eychi/Eychi_km1xkvla_wpftmp.csproj b/app/Eychi/Eychi_km1xkvla_wpftmp.csproj
+deleted file mode 100644
+index e58c981..0000000
+--- a/app/Eychi/Eychi_km1xkvla_wpftmp.csproj
++++ /dev/null
+@@ -1,287 +0,0 @@
+-<Project>
+-  <PropertyGroup>
+-    <AssemblyName>Eychi</AssemblyName>
+-    <IntermediateOutputPath>obj\Release\</IntermediateOutputPath>
+-    <BaseIntermediateOutputPath>obj\</BaseIntermediateOutputPath>
+-    <MSBuildProjectExtensionsPath>C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\</MSBuildProjectExtensionsPath>
+-    <_TargetAssemblyProjectName>Eychi</_TargetAssemblyProjectName>
+-  </PropertyGroup>
+-  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+-  <PropertyGroup>
+-    <OutputType>WinExe</OutputType>
+-    <!-- the Windows 10 SDK version gives access to the OCR built into Windows; the app still runs from Windows 10 1809 -->
+-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+-    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+-    <UseWPF>true</UseWPF>
+-    <UseWindowsForms>true</UseWindowsForms>
+-    <Nullable>enable</Nullable>
+-    <ImplicitUsings>enable</ImplicitUsings>
+-    <AssemblyName>Eychi</AssemblyName>
+-    <RootNamespace>Eychi</RootNamespace>
+-    <ApplicationManifest>app.manifest</ApplicationManifest>
+-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+-    <!-- WPF needs the DPI setting in app.manifest; this silences the WinForms hint about it -->
+-    <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
+-    <ApplicationIcon>Assets\eychi.ico</ApplicationIcon>
+-    <Version>0.9.0</Version>
+-    <Product>Eychi</Product>
+-    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+-    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'win-x64' And '$(SelfContained)' == 'false'">true</PublishReadyToRun>
+-  </PropertyGroup>
+-  <ItemGroup>
+-    <!-- WinForms is used only for the tray icon; keep its names from clashing with WPF's -->
+-    <Using Remove="System.Windows.Forms" />
+-    <Using Remove="System.Drawing" />
+-    <!-- the WPF SDK drops these by default; the core code needs them -->
+-    <Using Include="System.IO" />
+-    <Using Include="System.Net.Http" />
+-    <Using Include="System.Threading" />
+-    <Using Include="System.Threading.Tasks" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <EmbeddedResource Include="Templates\blank.pptx" LogicalName="blank.pptx" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <!-- on-device speech (TinyASR): asr\tinyasr.dll, uz.tzf, silero_vad.onnx are copied next to Eychi.exe (see docs/STAGE32.md) -->
+-    <None Include="asr\**\*" CopyToOutputDirectory="PreserveNewest" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <!-- continuous microphone capture for the "Eychi" wake word (MIT licence) -->
+-    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\Accessibility.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\Microsoft.CSharp.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\Microsoft.VisualBasic.Core.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\Microsoft.VisualBasic.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\Microsoft.VisualBasic.Forms.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\Microsoft.Win32.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\Microsoft.Win32.Registry.AccessControl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\Microsoft.Win32.Registry.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\Microsoft.Win32.SystemEvents.dll" />
+-    <ReferencePath Include="C:\Users\emoon\.nuget\packages\microsoft.windows.sdk.net.ref\10.0.19041.56\lib\net8.0\Microsoft.Windows.SDK.NET.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\mscorlib.dll" />
+-    <ReferencePath Include="C:\Users\emoon\.nuget\packages\naudio.core\2.2.1\lib\netstandard2.0\NAudio.Core.dll" />
+-    <ReferencePath Include="C:\Users\emoon\.nuget\packages\naudio.winmm\2.2.1\lib\netstandard2.0\NAudio.WinMM.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\netstandard.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationCore.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.Aero.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.Aero2.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.AeroLite.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.Classic.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.Luna.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationFramework.Royale.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\PresentationUI.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\ReachFramework.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.AppContext.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Buffers.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.CodeDom.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Collections.Concurrent.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Collections.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Collections.Immutable.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Collections.NonGeneric.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Collections.Specialized.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.Annotations.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.DataAnnotations.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.EventBasedAsync.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ComponentModel.TypeConverter.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Configuration.ConfigurationManager.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Configuration.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Console.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Core.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Data.Common.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Data.DataSetExtensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Data.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Design.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.Contracts.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.Debug.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.DiagnosticSource.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.EventLog.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.FileVersionInfo.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.PerformanceCounter.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.Process.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.StackTrace.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.TextWriterTraceListener.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.Tools.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.TraceSource.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Diagnostics.Tracing.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.DirectoryServices.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Drawing.Common.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Drawing.Design.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Drawing.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Drawing.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Dynamic.Runtime.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Formats.Asn1.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Formats.Tar.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Globalization.Calendars.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Globalization.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Globalization.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Compression.Brotli.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Compression.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Compression.FileSystem.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Compression.ZipFile.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.FileSystem.AccessControl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.FileSystem.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.FileSystem.DriveInfo.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.FileSystem.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.FileSystem.Watcher.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.IsolatedStorage.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.MemoryMappedFiles.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.IO.Packaging.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Pipes.AccessControl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.Pipes.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.IO.UnmanagedMemoryStream.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Linq.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Linq.Expressions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Linq.Parallel.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Linq.Queryable.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Memory.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Http.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Http.Json.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.HttpListener.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Mail.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.NameResolution.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.NetworkInformation.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Ping.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Quic.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Requests.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Security.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.ServicePoint.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.Sockets.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.WebClient.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.WebHeaderCollection.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.WebProxy.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.WebSockets.Client.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Net.WebSockets.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Numerics.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Numerics.Vectors.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ObjectModel.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Printing.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.DispatchProxy.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Emit.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Emit.ILGeneration.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Emit.Lightweight.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Metadata.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Reflection.TypeExtensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Resources.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Resources.Reader.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Resources.ResourceManager.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Resources.Writer.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.CompilerServices.Unsafe.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.CompilerServices.VisualC.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Handles.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.InteropServices.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.InteropServices.JavaScript.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.InteropServices.RuntimeInformation.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Intrinsics.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Loader.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Numerics.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Serialization.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Serialization.Formatters.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Serialization.Json.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Serialization.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Runtime.Serialization.Xml.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.AccessControl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Claims.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Algorithms.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Cng.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Csp.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Encoding.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.OpenSsl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Pkcs.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.ProtectedData.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.X509Certificates.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Security.Cryptography.Xml.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Security.Permissions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Principal.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.Principal.Windows.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Security.SecureString.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ServiceModel.Web.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ServiceProcess.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.Encoding.CodePages.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.Encoding.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.Encoding.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.Encodings.Web.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.Json.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Text.RegularExpressions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Threading.AccessControl.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Channels.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Overlapped.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Tasks.Dataflow.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Tasks.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Tasks.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Tasks.Parallel.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Thread.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.ThreadPool.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Threading.Timer.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Transactions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Transactions.Local.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.ValueTuple.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Web.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Web.HttpUtility.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Controls.Ribbon.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Windows.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Extensions.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Forms.Design.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Forms.Design.Editors.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Forms.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Forms.Primitives.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Input.Manipulations.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Windows.Presentation.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\System.Xaml.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.Linq.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.ReaderWriter.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.Serialization.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.XDocument.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.XmlDocument.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.XmlSerializer.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.XPath.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\ref\net8.0\System.Xml.XPath.XDocument.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\UIAutomationClient.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\UIAutomationClientSideProviders.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\UIAutomationProvider.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\UIAutomationTypes.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\WindowsBase.dll" />
+-    <ReferencePath Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\ref\net8.0\WindowsFormsIntegration.dll" />
+-    <ReferencePath Include="C:\Users\emoon\.nuget\packages\microsoft.windows.sdk.net.ref\10.0.19041.56\lib\net8.0\WinRT.Runtime.dll" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\MainWindow.g.cs" />
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\PricingWindow.g.cs" />
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\SettingsWindow.g.cs" />
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\WelcomeWindow.g.cs" />
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\App.g.cs" />
+-    <Compile Include="C:\Users\emoon\Downloads\Eychi-loopfix2\app\Eychi\obj\Release\net8.0-windows10.0.19041.0\GeneratedInternalTypeHelper.g.cs" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <Analyzer Include="C:\Program Files\dotnet\sdk\8.0.428\Sdks\Microsoft.NET.Sdk\targets\..\analyzers\Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\sdk\8.0.428\Sdks\Microsoft.NET.Sdk\targets\..\analyzers\Microsoft.CodeAnalysis.NetAnalyzers.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/Microsoft.Interop.ComInterfaceGenerator.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/Microsoft.Interop.JavaScript.JSImportGenerator.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/System.Text.Json.SourceGeneration.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.NETCore.App.Ref\8.0.34\analyzers/dotnet/cs/System.Text.RegularExpressions.Generator.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\analyzers/dotnet/System.Windows.Forms.Analyzers.dll" />
+-    <Analyzer Include="C:\Program Files\dotnet\packs\Microsoft.WindowsDesktop.App.Ref\8.0.34\analyzers/dotnet/cs/System.Windows.Forms.Analyzers.CSharp.dll" />
+-    <Analyzer Include="C:\Users\emoon\.nuget\packages\microsoft.windows.sdk.net.ref\10.0.19041.56\analyzers/dotnet/cs/WinRT.SourceGenerator.dll" />
+-  </ItemGroup>
+-  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+-</Project>
+\ No newline at end of file
+diff --git a/tests/Eychi.Tests/StreamBatchTests.cs b/tests/Eychi.Tests/StreamBatchTests.cs
+index 541ee21..80530f1 100644
+--- a/tests/Eychi.Tests/StreamBatchTests.cs
++++ b/tests/Eychi.Tests/StreamBatchTests.cs
+@@ -154,6 +154,26 @@ public static class StreamBatchTests
+         a = new SseAccumulator(); a.Feed("data: {\"error\":{\"message\":\"could not generate; temperature too high\"}}");
+         Check(a.Error != null, "sse: any error text is kept");
+         a = new SseAccumulator(); Check(a.Feed("data: {not json") == null && a.Error == null, "sse: a damaged line is skipped, not fatal");
++
++        // Part 8: reasoning_content collected separately from visible text and emitted in ToResponseJson
++        a = new SseAccumulator();
++        var emitted = new List<string>();
++        foreach (var line in new[]
++        {
++            "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"Step 1: \"},\"finish_reason\":null}]}",
++            "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"check button\"},\"finish_reason\":null}]}",
++            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"OK\"},\"finish_reason\":\"stop\"}]}",
++            "data: [DONE]"
++        }) { if (a.Feed(line) is { } p) emitted.Add(p); }
++        Check(string.Join("", emitted) == "OK" && a.Reasoning == "Step 1: check button", "p8 sse: reasoning_content is hidden from visible text deltas");
++        Check((string?)Msg(a)["reasoning_content"] == "Step 1: check button" && (string?)Msg(a)["content"] == "OK", "p8 sse: reasoning_content saved in assembled message");
++    }
++
++    static string ChunkReason(string reason, JsonArray? toolCalls = null, string? finish = null)
++    {
++        var delta = new JsonObject { ["reasoning_content"] = reason };
++        if (toolCalls != null) delta["tool_calls"] = toolCalls;
++        return "data: " + new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = delta, ["finish_reason"] = finish }) }.ToJsonString() + "\n\n";
+     }
+ 
+     // ═════════════════════════ router with streaming ═════════════════════════
+@@ -186,6 +206,75 @@ public static class StreamBatchTests
+         fb = new FakeBackend(n => n == 1 ? Sse([Chunk(toolCalls: new JsonArray(TC("c1", "wait", "{}", 0))), Chunk(finish: "tool_calls"), DoneLine]) : Sse([Chunk("Kutdim."), DoneLine]));
+         res = await RunEngine(new AgentEngine(tools, new Gate(), false, fb), "kut");
+         Check(ran == 1 && res.Last().Detail == "Kutdim." && fb.Bodies.Count == 2, "engine: streamed tool call runs, then the streamed answer");
++
++        // Part 8: thinking mode toggles on dead click / error, off on progress; reasoning_content survives streaming, non-streaming, and compaction
++        await ThinkingModeTests();
++    }
++
++    static async Task ThinkingModeTests()
++    {
++        var tools = new ToolRegistry();
++        int step = 0;
++        tools.Add(new ToolDef("act", "a", Arg.Schema("""{"type":"object","properties":{}}"""), _ => "act", (a, c) =>
++        {
++            step++;
++            if (step == 1) return Task.FromResult("OK. [no-change] Nothing moved.");
++            if (step == 2) return Task.FromResult("ERROR: target disappeared");
++            return Task.FromResult("OK. Changed! " + new string('x', 800));
++        }));
++
++        // A: Streaming + dead click -> thinking ON -> error -> keeps ON + sends reasoning_content -> progress -> OFF + still sends reasoning_content
++        var fb = new FakeBackend(n => n switch
++        {
++            1 => Sse([Chunk(toolCalls: new JsonArray(TC("t1", "act", "{}", 0))), Chunk(finish: "tool_calls"), DoneLine]),
++            2 => Sse([ChunkReason("THINK-STREAM-2", new JsonArray(TC("t2", "act", "{}", 0)), "tool_calls"), DoneLine]),
++            3 => Sse([ChunkReason("THINK-STREAM-3", new JsonArray(TC("t3", "act", "{}", 0)), "tool_calls"), DoneLine]),
++            _ => Sse([Chunk("Tayyor."), Chunk(finish: "stop"), DoneLine])
++        });
++        var eng = new AgentEngine(tools, new Gate(), true, fb);
++        await RunEngine(eng, "sinov");
++        var b1 = Parse(fb.Bodies[0])!; var b2 = Parse(fb.Bodies[1])!; var b3 = Parse(fb.Bodies[2])!; var b4 = Parse(fb.Bodies[3])!;
++        Check(b1["thinking"]!["type"]!.GetValue<string>() == "disabled" && b1["temperature"] != null, "p8 stream: step 1 starts with thinking disabled + temperature");
++        Check(b2["thinking"]!["type"]!.GetValue<string>() == "enabled" && b2["temperature"] == null && b2["max_tokens"]!.GetValue<int>() == DeepSeek.MaxTokens, "p8 stream: dead click turns thinking ON, omits temperature, raises max_tokens");
++        Check(b2["messages"]!.AsArray().Any(m => m!["role"]!.GetValue<string>() == "assistant" && m["tool_calls"] != null && !m.AsObject().ContainsKey("reasoning_content")), "p8 stream: prior non-thinking tool-call msg is NOT retroactively rewritten (keeps prompt cache prefix)");
++        Check(b3["thinking"]!["type"]!.GetValue<string>() == "enabled" && fb.Bodies[2].Contains("THINK-STREAM-2"), "p8 stream: error keeps thinking ON and resends reasoning_content");
++        Check(b4["thinking"]!["type"]!.GetValue<string>() == "disabled" && fb.Bodies[3].Contains("THINK-STREAM-2") && fb.Bodies[3].Contains("THINK-STREAM-3"), "p8 stream: progress turns thinking OFF while keeping prior reasoning_content");
++
++        // B: Non-streaming + history compaction (CompactAboveChars = 0)
++        var oldEnv = Environment.GetEnvironmentVariable("EYCHI_STREAM");
++        try
++        {
++            Environment.SetEnvironmentVariable("EYCHI_STREAM", "0");
++            step = 0;
++            var tools2 = new ToolRegistry();
++            int n2 = 0;
++            tools2.Add(new ToolDef("poke", "p", Arg.Schema("""{"type":"object","properties":{}}"""), _ => "poke", (a, c) =>
++            {
++                n2++;
++                return Task.FromResult(n2 <= 4 ? "OK. [no-change] " + new string('y', 600) : "OK. Changed! " + new string('z', 600));
++            }));
++            string ReasonReply(string rc, string id) => new JsonObject
++            {
++                ["choices"] = new JsonArray(new JsonObject
++                {
++                    ["message"] = new JsonObject
++                    {
++                        ["role"] = "assistant", ["content"] = null, ["reasoning_content"] = rc,
++                        ["tool_calls"] = new JsonArray(new JsonObject { ["id"] = id, ["type"] = "function", ["function"] = new JsonObject { ["name"] = "poke", ["arguments"] = "{}" } })
++                    }
++                })
++            }.ToJsonString();
++            var fb2 = new FakeBackend(n => n <= 5 ? Json(200, ReasonReply($"RC-COMPACT-{n}", "k" + n)) : Json(200, ReplyJson("Tugadi")));
++            var eng2 = new AgentEngine(tools2, new Gate(), true, fb2) { CompactAboveChars = 0 };
++            await RunEngine(eng2, "uzun sinov");
++            var lastReq = Parse(fb2.Bodies[^1])!;
++            var keptMsgs = lastReq["messages"]!.AsArray().OfType<JsonObject>().Where(m => m["role"]?.GetValue<string>() == "assistant" && m["tool_calls"] != null).ToList();
++            Check(keptMsgs.Count > 0 && keptMsgs.All(m => m["reasoning_content"] is JsonValue v && v.GetValue<string>().StartsWith("RC-COMPACT-")), "p8 compact+nonstream: all retained assistant tool-call msgs keep reasoning_content");
++            var sysTail = lastReq["messages"]!.AsArray().Last()!["content"]!.GetValue<string>();
++            Check(sysTail.Contains("PROGRESS SO FAR") && !sysTail.Contains("RC-COMPACT-"), "p8 compact+nonstream: dropped reasoning_content never leaks into PROGRESS SO FAR");
++            Check(!fb2.Bodies[^1].Contains("RC-COMPACT-1") && fb2.Bodies[^1].Contains("RC-COMPACT-5"), "p8 compact+nonstream: dropped steps removed cleanly, newest reasoning_content preserved");
++        }
++        finally { Environment.SetEnvironmentVariable("EYCHI_STREAM", oldEnv); }
+     }
+ 
+     // ═════════════════════════ batch ═════════════════════════

@@ -1,0 +1,169 @@
+diff --git a/app/Eychi/Core/RecordedSkills.cs b/app/Eychi/Core/RecordedSkills.cs
+new file mode 100644
+index 0000000..7070acb
+--- /dev/null
++++ b/app/Eychi/Core/RecordedSkills.cs
+@@ -0,0 +1,107 @@
++using System.Text.Json;
++namespace Eychi.Services;
++
++public sealed record RecordedStep(string Tool, string ArgsJson, string ExpectedWindow, string? ExpectedControl = null);
++public sealed record SavedRecordingSkill(string Name, IReadOnlyList<RecordedStep> Steps, string CreatedAt);
++public sealed record ReplayResult(bool Completed, int StepsRun, int? StoppedAtStep, string Message);
++
++/// <summary>
++/// Saves a demonstrated sequence as a named skill with approval preview, and replays it safely (Part 22).
++/// If the current window or expected control differs from the recording on any step, replay STOPS immediately and asks the user.
++/// </summary>
++public static class RecordedSkills
++{
++    private static readonly HashSet<string> BlockedTools = new(StringComparer.OrdinalIgnoreCase) { "run_powershell", "batch", "need_tools" };
++    private static string FilePath => Path.Combine(Paths.DataFolder, "recorded-skills.json");
++
++    public static List<SavedRecordingSkill> LoadAll()
++    {
++        try
++        {
++            return File.Exists(FilePath)
++                ? JsonSerializer.Deserialize<List<SavedRecordingSkill>>(File.ReadAllText(FilePath)) ?? []
++                : [];
++        }
++        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return []; }
++    }
++
++    public static SavedRecordingSkill? Find(string name) =>
++        LoadAll().FirstOrDefault(s => s.Name.Equals((name ?? "").Trim(), StringComparison.OrdinalIgnoreCase));
++
++    public static string FormatSteps(SavedRecordingSkill skill) =>
++        string.Join('\n', skill.Steps.Select((s, i) =>
++            $"{i + 1}. {s.Tool} {Arg.Cut(s.ArgsJson, 120)}  [window: «{Arg.Cut(s.ExpectedWindow, 40)}»{(string.IsNullOrWhiteSpace(s.ExpectedControl) ? "" : $", control: «{Arg.Cut(s.ExpectedControl, 40)}»")}]"));
++
++    public static async Task SaveAsync(SavedRecordingSkill skill, ToolContext ctx)
++    {
++        var name = (skill.Name ?? "").Trim();
++        if (name.Length is 0 or > 80) throw new ToolException("Skill name must be 1–80 characters.");
++        if (skill.Steps.Count is 0 or > 30) throw new ToolException("Recorded skill must have 1–30 steps.");
++
++        foreach (var (s, i) in skill.Steps.Select((s, i) => (s, i)))
++        {
++            if (BlockedTools.Contains(s.Tool))
++                throw new ToolException($"Step {i + 1}: '{s.Tool}' cannot be stored in a recorded skill.");
++            if (string.IsNullOrWhiteSpace(s.ExpectedWindow))
++                throw new ToolException($"Step {i + 1}: missing ExpectedWindow for replay verification.");
++            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(s.ArgsJson) ? "{}" : s.ArgsJson);
++            if (doc.RootElement.ValueKind == JsonValueKind.Object && (doc.RootElement.TryGetProperty("ref", out _) || doc.RootElement.TryGetProperty("id", out _)))
++                throw new ToolException($"Step {i + 1}: recorded skills must not use temporary 'ref' or 'id' selectors.");
++        }
++
++        await ctx.Ask(new ApprovalRequest(
++            "Yozib olingan ko‘nikmani saqlash",
++            $"«{name}» ({skill.Steps.Count} qadam)",
++            FormatSteps(skill),
++            Danger: true));
++
++        var all = LoadAll();
++        all.RemoveAll(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
++        all.Add(skill with { Name = name });
++        AppSettings.WriteAtomic(FilePath, JsonSerializer.Serialize(all));
++        ctx.Log?.Write("recorded-skill-save", $"{name} ({skill.Steps.Count} steps)");
++    }
++
++    public static async Task<ReplayResult> ReplayAsync(
++        SavedRecordingSkill skill,
++        ToolRegistry tools,
++        ToolContext ctx,
++        Func<CancellationToken, Task<(string WindowTitle, string SnapshotText)>> inspectScreen)
++    {
++        await ctx.Ask(new ApprovalRequest(
++            "Yozib olingan ko‘nikmani takrorlash",
++            $"«{skill.Name}» ({skill.Steps.Count} qadam). Ekran farq qilsa, darhol to‘xtaydi.",
++            FormatSteps(skill),
++            Danger: true));
++
++        int run = 0;
++        for (int i = 0; i < skill.Steps.Count; i++)
++        {
++            ctx.Ct.ThrowIfCancellationRequested();
++            var step = skill.Steps[i];
++            var (winTitle, snap) = await inspectScreen(ctx.Ct);
++            if (!winTitle.Contains(step.ExpectedWindow, StringComparison.OrdinalIgnoreCase))
++            {
++                return new ReplayResult(false, run, i + 1,
++                    $"Screen differs at step {i + 1}: expected window «{step.ExpectedWindow}» but saw «{Arg.Cut(winTitle, 60)}». Stopped — please confirm how to proceed?");
++            }
++            if (!string.IsNullOrWhiteSpace(step.ExpectedControl) && !snap.Contains(step.ExpectedControl, StringComparison.OrdinalIgnoreCase))
++            {
++                return new ReplayResult(false, run, i + 1,
++                    $"Screen differs at step {i + 1}: expected control «{step.ExpectedControl}» is missing. Stopped — please confirm how to proceed?");
++            }
++            var tool = tools.Find(step.Tool);
++            if (tool == null || BlockedTools.Contains(step.Tool))
++                return new ReplayResult(false, run, i + 1, $"Step {i + 1}: tool '{step.Tool}' is not available. Stopped.");
++
++            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(step.ArgsJson) ? "{}" : step.ArgsJson);
++            var res = await ToolRunner.Run(tool, doc.RootElement.Clone(), ctx);
++            run++;
++            if (res.StartsWith("DENIED", StringComparison.Ordinal) || res.StartsWith("ERROR", StringComparison.Ordinal) || res.Contains("[no-change]", StringComparison.Ordinal))
++            {
++                return new ReplayResult(false, run, i + 1, $"Stopped at step {i + 1} ({step.Tool}): {Arg.Cut(res, 160)}");
++            }
++        }
++        return new ReplayResult(true, run, null, $"OK. Completed all {run} step(s) of «{skill.Name}».");
++    }
++}
+diff --git a/tests/Eychi.Tests/TeachReplayTests.cs b/tests/Eychi.Tests/TeachReplayTests.cs
+index 8a38595..cb01cf5 100644
+--- a/tests/Eychi.Tests/TeachReplayTests.cs
++++ b/tests/Eychi.Tests/TeachReplayTests.cs
+@@ -60,5 +60,51 @@ static class TeachReplayTests
+         await foreach (var _ in eng.RunAsync("buni o‘rgan", default)) { }
+         Check(ai.Bodies.Count == 2 && ai.Bodies[1].Contains("FRAME1") && ai.Bodies[1].Contains("FRAME2") && ai.Bodies[1].Contains("NEWSINGLE"), "p21 engine: multi-frame recording survives normal screenshot eviction during task");
+         Check(!ai.Bodies[1].Contains("SECRET_PW"), "p21 engine security: password frame never appears in any request");
++
++        // Part 22: save named recording skill with approval, reject unsafe/temp selectors, stop and ask if screen differs on replay
++        var skill = new SavedRecordingSkill("Export report", [
++            new("act", """{"name":"Export"}""", "Gradebook", "Export"),
++            new("act", """{"name":"Save"}""", "Export Dialog", "Save")
++        ], "2026-12-26");
++
++        var denyCtx = new ToolContext { Gate = new Gate(false), OutputFolder = AppContext.BaseDirectory, Ct = default };
++        bool refusedSave = false;
++        try { await RecordedSkills.SaveAsync(skill, denyCtx); } catch (DeniedException) { refusedSave = true; }
++        Check(refusedSave && RecordedSkills.Find("Export report") == null, "p22 safety: unapproved skill is not saved");
++
++        var badShell = new SavedRecordingSkill("Evil", [new("run_powershell", "{}", "Terminal")], "2026-12-26");
++        bool shellBlocked = false;
++        try { await RecordedSkills.SaveAsync(badShell, new ToolContext { Gate = new Gate(true), OutputFolder = AppContext.BaseDirectory, Ct = default }); } catch (ToolException) { shellBlocked = true; }
++        Check(shellBlocked, "p22 security: blocks run_powershell inside recorded skills");
++
++        var badRef = new SavedRecordingSkill("Stale", [new("act", """{"ref":"e1"}""", "Word")], "2026-12-26");
++        bool refBlocked = false;
++        try { await RecordedSkills.SaveAsync(badRef, new ToolContext { Gate = new Gate(true), OutputFolder = AppContext.BaseDirectory, Ct = default }); } catch (ToolException) { refBlocked = true; }
++        Check(refBlocked, "p22: rejects temporary ref selectors");
++
++        var okCtx = new ToolContext { Gate = new Gate(true), OutputFolder = AppContext.BaseDirectory, Ct = default };
++        await RecordedSkills.SaveAsync(skill, okCtx);
++        var loaded = RecordedSkills.Find("Export report");
++        Check(loaded != null && loaded.Steps.Count == 2, "p22: approved recording skill saved and reloaded");
++
++        var ran = new List<string>();
++        var replayTools = new ToolRegistry().Add(new ToolDef("act", "a", Arg.Schema("""{"type":"object","properties":{}}"""), _ => "a", (a, _) => { ran.Add(a.Str("name")); return Task.FromResult("OK."); }));
++
++        // Screen differs on step 2 -> MUST stop before step 2 runs and ask!
++        int stepCheck = 0;
++        var diffRes = await RecordedSkills.ReplayAsync(loaded!, replayTools, okCtx, _ =>
++            Task.FromResult(++stepCheck == 1 ? ("Gradebook - Excel", "e1 [button] Export") : ("Different Window", "e2 [button] Delete")));
++        Check(!diffRes.Completed && diffRes.StoppedAtStep == 2 && diffRes.Message.Contains("Screen differs") && ran.SequenceEqual(["Export"]), "p22 safety: replay stops immediately when window differs on step 2");
++
++        // Control missing on step 1 -> stops before running anything!
++        ran.Clear();
++        var missingCtrl = await RecordedSkills.ReplayAsync(loaded!, replayTools, okCtx, _ => Task.FromResult(("Gradebook - Excel", "e1 [button] Cancel")));
++        Check(!missingCtrl.Completed && missingCtrl.StoppedAtStep == 1 && ran.Count == 0, "p22 safety: replay stops when expected control is missing");
++
++        // Matching screen -> completes all steps cleanly!
++        stepCheck = 0;
++        var fullOk = await RecordedSkills.ReplayAsync(loaded!, replayTools, okCtx, _ =>
++            Task.FromResult(++stepCheck == 1 ? ("Gradebook - Excel", "Export") : ("Export Dialog", "Save")));
++        Check(fullOk.Completed && fullOk.StepsRun == 2 && ran.SequenceEqual(["Export", "Save"]), "p22: matching screen completes all recorded steps");
+     }
+ }

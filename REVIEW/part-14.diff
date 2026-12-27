@@ -1,0 +1,194 @@
+diff --git a/app/Eychi/Core/HardCases.cs b/app/Eychi/Core/HardCases.cs
+new file mode 100644
+index 0000000..7795c44
+--- /dev/null
++++ b/app/Eychi/Core/HardCases.cs
+@@ -0,0 +1,65 @@
++namespace Eychi.Services;
++
++/// <summary>Hard desktop automation cases: elevated/admin apps, pop-up dialogs, loading screens, and duplicate button labels (Part 14).</summary>
++public static class HardCases
++{
++    private static readonly string[] LoadingWords =
++    [
++        "loading", "please wait", "connecting", "preparing", "initializing", "processing",
++        "yuklanmoqda", "iltimos kuting", "ulanmoqda", "tayyorlanmoqda",
++        "загрузка", "подождите", "подключение", "подготовка"
++    ];
++
++    private static readonly HashSet<string> DialogButtons = new(StringComparer.OrdinalIgnoreCase)
++    {
++        "ok", "cancel", "yes", "no", "save", "don't save", "dont save", "allow", "deny", "retry", "abort", "ignore", "close",
++        "ha", "yo‘q", "yo'q", "saqlash", "saqlamaslik", "bekor qilish", "ruxsat", "rad etish", "yopish",
++        "да", "нет", "сохранить", "не сохранять", "отмена", "повторить", "закрыть"
++    };
++
++    private static readonly HashSet<string> ClickableRoles = new(StringComparer.OrdinalIgnoreCase)
++    {
++        "button", "menu", "tab", "link", "checkbox", "radio", "dropdown", "edit", "item"
++    };
++
++    public static string AdminMessage(string appName) =>
++        $"BLOCKED: «{Arg.Cut(string.IsNullOrWhiteSpace(appName) ? "this window" : appName, 80)}» is running as Administrator. Windows blocks Eychi from clicking or typing inside elevated apps. Do NOT retry; ask the user to do this step themselves.";
++
++    public static string HungMessage(string title) =>
++        $"[not responding] «{Arg.Cut(string.IsNullOrWhiteSpace(title) ? "window" : title, 80)}» is busy or not responding. Wait a moment or ask the user instead of clicking repeatedly.";
++
++    public static string? IsLoadingSnapshot(string title, IReadOnlyList<(string Role, string Name)> controls)
++    {
++        int clickable = controls.Count(c => ClickableRoles.Contains(c.Role));
++        if (clickable > 3) return null;
++        var hay = (title + " " + string.Join(' ', controls.Select(c => c.Name))).ToLowerInvariant();
++        if (LoadingWords.Any(w => hay.Contains(w, StringComparison.Ordinal)))
++            return "[loading screen detected: wait 2-3 seconds and call screen_snapshot again; do not click repeatedly]";
++        return null;
++    }
++
++    public static string? DescribePopup(string windowClass, string title, IReadOnlyList<(string Role, string Name)> controls)
++    {
++        bool dialogClass = windowClass is "#32770" or "TaskDialog" || windowClass.Contains("Dialog", StringComparison.OrdinalIgnoreCase);
++        int clickable = controls.Count(c => ClickableRoles.Contains(c.Role));
++        int dlgBtns = controls.Count(c => c.Role.Equals("button", StringComparison.OrdinalIgnoreCase) && DialogButtons.Contains(c.Name.Trim().TrimEnd('.')));
++        if (dialogClass || (clickable is >= 1 and <= 8 && dlgBtns >= 2))
++            return $"[pop-up dialog detected: «{Arg.Cut(title, 60)}» — handle or ask the user about this dialog before acting on any window behind it]";
++        return null;
++    }
++
++    public static string PositionHint(double cx, double cy, double winLeft, double winTop, double winW, double winH)
++    {
++        if (winW <= 1 || winH <= 1) return "unknown";
++        double rx = (cx - winLeft) / winW;
++        double ry = (cy - winTop) / winH;
++        string v = ry < 0.33 ? "top" : ry > 0.67 ? "bottom" : "middle";
++        string h = rx < 0.33 ? "left" : rx > 0.67 ? "right" : "center";
++        return v == "middle" && h == "center" ? "center" : $"{v}-{h}";
++    }
++
++    public static string DescribeDuplicates(string name, IReadOnlyList<(string Role, string Label, string Position)> matches) =>
++        $"Several controls match '{name}' ({matches.Count} found): " +
++        string.Join("; ", matches.Take(8).Select((m, i) => $"#{i + 1} [{m.Role}] {Arg.Cut(m.Label, 40)} ({m.Position})")) +
++        ". Do NOT guess: specify index/ref or ask the user which one.";
++}
+diff --git a/app/Eychi/Services/UiTools.Guard.cs b/app/Eychi/Services/UiTools.Guard.cs
+index 6379843..4803e5d 100644
+--- a/app/Eychi/Services/UiTools.Guard.cs
++++ b/app/Eychi/Services/UiTools.Guard.cs
+@@ -5,6 +5,42 @@ namespace Eychi.Services;
+ public static partial class UiTools
+ {
+     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] private static extern int WindowClassName(IntPtr h, StringBuilder name, int max);
++    [DllImport("user32.dll")] private static extern bool IsHungAppWindow(IntPtr h);
++    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
++    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool CloseHandle(IntPtr h);
++    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
++    [DllImport("advapi32.dll", SetLastError = true)] private static extern bool GetTokenInformation(IntPtr token, int infoClass, out int info, int length, out int returnLength);
++
++    private const uint ProcessQueryLimited = 0x1000, TokenQuery = 0x0008;
++    private const int TokenElevationClass = 20, ErrAccessDenied = 5;
++
++    private static bool? _selfElevated;
++    private static bool IsProcessElevated(IntPtr process)
++    {
++        if (!OpenProcessToken(process, TokenQuery, out var tok))
++            return Marshal.GetLastWin32Error() == ErrAccessDenied;
++        try
++        {
++            return GetTokenInformation(tok, TokenElevationClass, out int elev, sizeof(int), out _) && elev != 0;
++        }
++        finally { CloseHandle(tok); }
++    }
++
++    private static bool SelfElevated() => _selfElevated ??= IsProcessElevated(System.Diagnostics.Process.GetCurrentProcess().Handle);
++
++    /// <summary>True when our app is NOT elevated and the target window belongs to an Administrator/higher-integrity process (UIPI blocks input).</summary>
++    internal static bool IsWindowElevated(IntPtr h)
++    {
++        if (h == IntPtr.Zero || SelfElevated()) return false;
++        GetWindowThreadProcessId(h, out int pid);
++        if (pid <= 0 || pid == Environment.ProcessId) return false;
++        var proc = OpenProcess(ProcessQueryLimited, false, pid);
++        if (proc == IntPtr.Zero) return Marshal.GetLastWin32Error() == ErrAccessDenied;
++        try { return IsProcessElevated(proc); }
++        finally { CloseHandle(proc); }
++    }
++
++    private static bool IsWindowHung(IntPtr h) => h != IntPtr.Zero && IsHungAppWindow(h);
+ 
+     /// <summary>"submit" presses Enter. In a chat or mail window that sends, so it asks in every mode.</summary>
+     private static async Task GuardSubmit(ToolContext ctx, string text)
+diff --git a/app/Eychi/Services/UiTools.cs b/app/Eychi/Services/UiTools.cs
+index 6a6f9fb..cc618da 100644
+--- a/app/Eychi/Services/UiTools.cs
++++ b/app/Eychi/Services/UiTools.cs
+@@ -102,6 +102,8 @@ public static partial class UiTools
+         Guard(ctx);
+         TrackForeground();
+         if (needWindow && !HasTarget) throw new ToolException("No app window is in front. Open the app with open_item, wait, then call switch_window — or use look_screen and the mouse tools.");
++        if (needWindow && IsWindowElevated(_target)) throw new ToolException(HardCases.AdminMessage(TargetTitle()));
++        if (needWindow && IsWindowHung(_target)) throw new ToolException(HardCases.HungMessage(TargetTitle()));
+     }
+ 
+     private static Control Find(List<Control> all, string name, int index)
+@@ -110,7 +112,11 @@ public static partial class UiTools
+         var pool = exact.Count > 0 ? exact : all.Where(c => c.Name.Contains(name, StringComparison.CurrentCultureIgnoreCase)).ToList();
+         if (pool.Count == 0) throw new ToolException($"No control named '{name}' in the window. Call read_screen to see what is there.");
+         if (pool.Count > 1 && index <= 0)
+-            throw new ToolException("Several controls match: " + string.Join("; ", pool.Take(8).Select((c, i) => $"#{i + 1} [{c.Kind}] {c.Name}")) + ". Call again with 'index' (1-based among these).");
++        {
++            var win = HasTarget ? AutomationElement.FromHandle(_target).Current.BoundingRectangle : Rect.Empty;
++            var dups = pool.Select(c => (c.Kind, c.Name, win.IsEmpty ? "unknown" : HardCases.PositionHint(c.Box.X + c.Box.Width / 2, c.Box.Y + c.Box.Height / 2, win.X, win.Y, win.Width, win.Height))).ToList();
++            throw new ToolException(HardCases.DescribeDuplicates(name, dups));
++        }
+         return pool[Math.Clamp(index <= 0 ? 1 : index, 1, pool.Count) - 1];
+     }
+ 
+diff --git a/app/Eychi/Services/UiTree.cs b/app/Eychi/Services/UiTree.cs
+index ca655f2..493b253 100644
+--- a/app/Eychi/Services/UiTree.cs
++++ b/app/Eychi/Services/UiTree.cs
+@@ -122,9 +122,17 @@ public static partial class UiTools
+         var list = await job;
+         _snapNo++;
+         if (string.IsNullOrEmpty(query)) { _snap = list; _snapKeys = list.Select(n => n.Key).ToHashSet(); _snapTitle = TargetTitle(); _snapFocus = FocusName(list); }
++        var title = TargetTitle();
++        var roleNames = list.Select(n => (n.Role, n.Name)).ToList();
++        var hints = new List<string>();
++        if (IsWindowElevated(_target)) hints.Add(HardCases.AdminMessage(title));
++        if (IsWindowHung(_target)) hints.Add(HardCases.HungMessage(title));
++        if (HardCases.DescribePopup(ClassOf(_target), title, roleNames) is { } popup) hints.Add(popup);
++        if (HardCases.IsLoadingSnapshot(title, roleNames) is { } loading) hints.Add(loading);
++        var hintBlock = hints.Count > 0 ? "\n" + string.Join("\n", hints) : "";
+         if (list.Count == 0)
+-            return $"SNAPSHOT#{_snapNo} window «{Arg.Cut(TargetTitle(), 80)}»: no controls found" + (string.IsNullOrEmpty(query) ? ". This window publishes no accessibility tree (canvas, game, custom-drawn). Use screen_text, or look_screen and the mouse tools." : $" matching '{query}'.");
+-        return $"SNAPSHOT#{_snapNo} window «{Arg.Cut(TargetTitle(), 80)}», {list.Count} controls (refs stay the same while a control exists):\n" + string.Join("\n", list.Select(Line));
++            return $"SNAPSHOT#{_snapNo} window «{Arg.Cut(title, 80)}»: no controls found" + hintBlock + (string.IsNullOrEmpty(query) ? ". This window publishes no accessibility tree (canvas, game, custom-drawn). Use screen_text, or look_screen and the mouse tools." : $" matching '{query}'.");
++        return $"SNAPSHOT#{_snapNo} window «{Arg.Cut(title, 80)}», {list.Count} controls (refs stay the same while a control exists):{hintBlock}\n" + string.Join("\n", list.Select(Line));
+     }
+ 
+     /// <summary>
+diff --git a/tests/Eychi.Tests/AnyAppTests.cs b/tests/Eychi.Tests/AnyAppTests.cs
+index 4f96877..66afc87 100644
+--- a/tests/Eychi.Tests/AnyAppTests.cs
++++ b/tests/Eychi.Tests/AnyAppTests.cs
+@@ -233,5 +233,21 @@ public static class AnyAppTests
+         var hit = ScreenText.ResolveMark(set, 3);
+         Check(hit is { Text: "Save As" } && hit.Value.Px == 100 + 260 && hit.Value.Py == 200 + 18, "p9: ResolveMark converts mark ID to exact desktop pixels");
+         Check(ScreenText.ResolveMark(set, 0) == null && ScreenText.ResolveMark(set, 99) == null && ScreenText.ResolveMark(null, 1) == null, "p9 negative: invalid/stale mark IDs rejected");
++
++        // Part 14: hard cases (admin/elevated, loading screens, pop-up dialogs, duplicate button positions)
++        Check(HardCases.AdminMessage("RegEdit").Contains("Administrator") && HardCases.AdminMessage("RegEdit").Contains("Do NOT retry"), "p14: admin message tells AI not to retry");
++        Check(HardCases.HungMessage("Excel").Contains("not responding"), "p14: hung window message");
++        Check(HardCases.IsLoadingSnapshot("App", [("text", "Yuklanmoqda..."), ("button", "Cancel")]) != null, "p14: detects Uzbek loading screen");
++        Check(HardCases.IsLoadingSnapshot("App", [("text", "Please wait")]) != null, "p14: detects English loading screen");
++        Check(HardCases.IsLoadingSnapshot("App", Enumerable.Range(1, 6).Select(i => ("button", "B" + i)).Append(("text", "Loading")).ToList()) == null, "p14 negative: normal busy window with many controls is not a loading screen");
++        Check(HardCases.DescribePopup("#32770", "Confirm", [("button", "OK")]) != null, "p14: detects Win32 #32770 modal dialog");
++        Check(HardCases.DescribePopup("Chrome_WidgetWin_1", "Save?", [("button", "Save"), ("button", "Don't Save"), ("button", "Cancel")]) != null, "p14: detects small Save/Cancel dialog");
++        Check(HardCases.DescribePopup("Notepad", "Main", Enumerable.Range(1, 12).Select(i => ("button", i == 1 ? "Save" : i == 2 ? "Cancel" : "Tool" + i)).ToList()) == null, "p14 negative: full main window is not flagged as a pop-up");
++        Check(HardCases.PositionHint(50, 50, 0, 0, 900, 900) == "top-left"
++              && HardCases.PositionHint(450, 450, 0, 0, 900, 900) == "center"
++              && HardCases.PositionHint(850, 850, 0, 0, 900, 900) == "bottom-right"
++              && HardCases.PositionHint(50, 50, 0, 0, 0, 0) == "unknown", "p14: PositionHint labels screen regions accurately");
++        var dupMsg = HardCases.DescribeDuplicates("Delete", [("Button", "Delete", "top-right"), ("Button", "Delete", "bottom-left")]);
++        Check(dupMsg.Contains("#1 [Button] Delete (top-right)") && dupMsg.Contains("#2 [Button] Delete (bottom-left)") && dupMsg.Contains("Do NOT guess"), "p14: duplicate buttons report positions and refuse to guess");
+     }
+ }

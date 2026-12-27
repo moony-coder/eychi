@@ -1,0 +1,188 @@
+diff --git a/app/Eychi/Core/UpdateManager.cs b/app/Eychi/Core/UpdateManager.cs
+new file mode 100644
+index 0000000..61501f9
+--- /dev/null
++++ b/app/Eychi/Core/UpdateManager.cs
+@@ -0,0 +1,110 @@
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++namespace Eychi.Services;
++
++public sealed record UpdateManifest(string Version, string Url, string Sha256, string Notes = "");
++
++/// <summary>
++/// Safe update verification, atomic swap with rollback, and opt-in crash-report sanitization (Part 25).
++/// Never accepts plain HTTP URLs or missing/mismatched SHA-256 hashes.
++/// </summary>
++public static class UpdateManager
++{
++    private static readonly Regex Hex64 = new(@"^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
++
++    public static UpdateManifest ParseManifest(string json)
++    {
++        using var doc = JsonDocument.Parse(json);
++        var root = doc.RootElement;
++        var version = root.Str("version", true, 40).Trim().TrimStart('v', 'V');
++        if (!System.Version.TryParse(version, out _))
++            throw new ToolException($"Invalid update version: '{version}'.");
++        var url = root.Str("url", true, 2000).Trim();
++        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https")
++            throw new ToolException("Update URL must use https://.");
++        var sha = root.Str("sha256", true, 80).Trim().ToLowerInvariant();
++        if (!Hex64.IsMatch(sha))
++            throw new ToolException("Update manifest must contain a valid 64-character SHA-256 hash.");
++        var notes = root.Str("notes", false, 2000);
++        return new UpdateManifest(version, url, sha, notes);
++    }
++
++    public static bool IsNewer(string currentVersion, string candidateVersion)
++    {
++        var cur = NormalizeVersion(currentVersion);
++        var next = NormalizeVersion(candidateVersion);
++        return cur != null && next != null && next > cur;
++    }
++
++    private static Version? NormalizeVersion(string s)
++    {
++        var clean = (s ?? "").Trim().TrimStart('v', 'V').Split('-')[0];
++        return Version.TryParse(clean, out var v) ? v : null;
++    }
++
++    public static bool VerifySha256(string filePath, string expectedHex)
++    {
++        if (!File.Exists(filePath) || !Hex64.IsMatch((expectedHex ?? "").Trim())) return false;
++        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
++        var actual = SHA256.HashData(fs);
++        var expected = Convert.FromHexString(expectedHex.Trim());
++        return CryptographicOperations.FixedTimeEquals(actual, expected);
++    }
++
++    /// <summary>Atomically swaps <paramref name="currentDir"/> with <paramref name="stagedDir"/>, keeping <paramref name="backupDir"/> for rollback.</summary>
++    public static void ApplyWithRollback(string currentDir, string stagedDir, string backupDir)
++    {
++        if (!Directory.Exists(stagedDir) || !Directory.EnumerateFileSystemEntries(stagedDir).Any())
++            throw new ToolException("Staged update folder is missing or empty.");
++        if (!Directory.Exists(currentDir))
++            throw new ToolException("Current installation folder does not exist.");
++
++        if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true);
++        Directory.Move(currentDir, backupDir);
++        try
++        {
++            Directory.Move(stagedDir, currentDir);
++        }
++        catch
++        {
++            // Restore original immediately so the user never ends up with no app installed.
++            if (!Directory.Exists(currentDir) && Directory.Exists(backupDir))
++                Directory.Move(backupDir, currentDir);
++            throw;
++        }
++    }
++
++    /// <summary>Restores <paramref name="backupDir"/> back to <paramref name="currentDir"/> if the updated build fails health check.</summary>
++    public static bool Rollback(string currentDir, string backupDir)
++    {
++        if (!Directory.Exists(backupDir)) return false;
++        var failedDir = currentDir + ".failed-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
++        if (Directory.Exists(currentDir)) Directory.Move(currentDir, failedDir);
++        try
++        {
++            Directory.Move(backupDir, currentDir);
++            if (Directory.Exists(failedDir)) try { Directory.Delete(failedDir, true); } catch { }
++            return true;
++        }
++        catch
++        {
++            if (!Directory.Exists(currentDir) && Directory.Exists(failedDir))
++                Directory.Move(failedDir, currentDir);
++            return false;
++        }
++    }
++
++    /// <summary>Scrubs API keys, Bearer tokens, card numbers, user profile paths, and username before an opt-in crash report leaves the PC.</summary>
++    public static string SanitizeCrashReport(string raw, string? userProfile = null, string? userName = null)
++    {
++        var s = Redact.Scrub(raw ?? "");
++        s = ScreenText.Mask(s);
++        if (!string.IsNullOrEmpty(userProfile))
++            s = s.Replace(userProfile, "%USER%", StringComparison.OrdinalIgnoreCase);
++        if (!string.IsNullOrEmpty(userName) && userName.Length >= 3)
++            s = Regex.Replace(s, @"(?<=[\\/])" + Regex.Escape(userName) + @"(?=[\\/]|$)", "<user>", RegexOptions.IgnoreCase);
++        return s;
++    }
++}
+diff --git a/tests/Eychi.Tests/Program.cs b/tests/Eychi.Tests/Program.cs
+index 9d74e9a..f5dabd6 100644
+--- a/tests/Eychi.Tests/Program.cs
++++ b/tests/Eychi.Tests/Program.cs
+@@ -57,6 +57,7 @@ Console.WriteLine("== any app"); await AnyAppTests.Run();
+ Console.WriteLine("== Gemini Vision (REST, on-demand) + TeacherAsk routing"); await GeminiVisionTests.Run();
+ Console.WriteLine("== teacher workflows (Parts 18-20)"); TeacherWorkflowTests.Run();
+ Console.WriteLine("== teach by showing (Parts 21-22)"); await TeachReplayTests.Run();
++Console.WriteLine("== install, update, and security (Parts 25-26)"); UpdateSecurityTests.Run();
+ if (KnownDefect.Open > 0) Console.WriteLine($"\nKNOWN DEFECTS STILL OPEN: {KnownDefect.Open} expected failures (XFAIL lines above)");
+ Console.WriteLine(Environment.ExitCode == 0 ? "\nALL PASS" : "\nFAILURES");
+ return Environment.ExitCode;
+diff --git a/tests/Eychi.Tests/UpdateSecurityTests.cs b/tests/Eychi.Tests/UpdateSecurityTests.cs
+new file mode 100644
+index 0000000..df21a11
+--- /dev/null
++++ b/tests/Eychi.Tests/UpdateSecurityTests.cs
+@@ -0,0 +1,54 @@
++using System.Security.Cryptography;
++using System.Text;
++using Eychi.Services;
++
++/// <summary>Tests for Part 25 (updater/rollback/opt-in crash scrubbing) and Part 26 (security & prompt injection audit).</summary>
++static class UpdateSecurityTests
++{
++    static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) Environment.ExitCode = 1; }
++
++    public static void Run()
++    {
++        var dir = Path.Combine(AppContext.BaseDirectory, "p25-" + Guid.NewGuid().ToString("N")[..8]);
++        Directory.CreateDirectory(dir);
++        try
++        {
++            // Part 25: UpdateManifest validation
++            var goodHash = new string('a', 64);
++            var m = UpdateManager.ParseManifest($$"""{"version":"v0.10.0","url":"https://releases.eychi.uz/Eychi-0.10.0.zip","sha256":"{{goodHash}}"}""");
++            Check(m.Version == "0.10.0" && UpdateManager.IsNewer("0.9.0", m.Version) && !UpdateManager.IsNewer("0.10.0", "0.9.0"), "p25: parses valid manifest and compares versions");
++
++            bool httpBlocked = false;
++            try { UpdateManager.ParseManifest($$"""{"version":"1.0.0","url":"http://insecure.example/a.zip","sha256":"{{goodHash}}"}"""); } catch (ToolException) { httpBlocked = true; }
++            Check(httpBlocked, "p25 security: rejects non-HTTPS update URL");
++
++            bool badHashBlocked = false;
++            try { UpdateManager.ParseManifest("""{"version":"1.0.0","url":"https://releases.eychi.uz/a.zip","sha256":"short"}"""); } catch (ToolException) { badHashBlocked = true; }
++            Check(badHashBlocked, "p25 security: rejects invalid SHA-256 hash");
++
++            var pkg = Path.Combine(dir, "pkg.bin");
++            File.WriteAllBytes(pkg, Encoding.UTF8.GetBytes("eychi-release-bytes"));
++            var realHex = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(pkg)));
++            Check(UpdateManager.VerifySha256(pkg, realHex), "p25: VerifySha256 passes for untampered package");
++            Check(!UpdateManager.VerifySha256(pkg, realHex.Replace('A', 'B').Replace('0', '1')), "p25 security: VerifySha256 rejects tampered hash");
++
++            // Atomic swap + rollback
++            var cur = Path.Combine(dir, "current");
++            var staged = Path.Combine(dir, "staged");
++            var backup = Path.Combine(dir, "backup");
++            Directory.CreateDirectory(cur); Directory.CreateDirectory(staged);
++            File.WriteAllText(Path.Combine(cur, "ver.txt"), "0.9.0");
++            File.WriteAllText(Path.Combine(staged, "ver.txt"), "0.10.0");
++
++            UpdateManager.ApplyWithRollback(cur, staged, backup);
++            Check(File.ReadAllText(Path.Combine(cur, "ver.txt")) == "0.10.0" && File.ReadAllText(Path.Combine(backup, "ver.txt")) == "0.9.0", "p25: ApplyWithRollback installs new version and keeps backup");
++            Check(UpdateManager.Rollback(cur, backup) && File.ReadAllText(Path.Combine(cur, "ver.txt")) == "0.9.0", "p25: Rollback restores previous working version cleanly");
++
++            // Opt-in crash report sanitization
++            var dirty = @"Error at C:\Users\TeacherAli\AppData\Local\Eychi with Authorization: Bearer sk-1234567890abcdef1234567890 card 4000 1234 5678 9010";
++            var clean = UpdateManager.SanitizeCrashReport(dirty, @"C:\Users\TeacherAli", "TeacherAli");
++            Check(!clean.Contains("TeacherAli") && !clean.Contains("sk-1234567890") && !clean.Contains("4000 1234") && clean.Contains("%USER%") && clean.Contains("[redacted]") && clean.Contains("number hidden"), "p25 security: crash report scrubbing strips paths, usernames, keys, and card numbers");
++        }
++        finally { try { Directory.Delete(dir, true); } catch { } }
++    }
++}

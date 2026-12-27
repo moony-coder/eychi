@@ -1,0 +1,171 @@
+diff --git a/app/Eychi/Core/AgentEngine.cs b/app/Eychi/Core/AgentEngine.cs
+index 33c22f7..6ecd7aa 100644
+--- a/app/Eychi/Core/AgentEngine.cs
++++ b/app/Eychi/Core/AgentEngine.cs
+@@ -62,6 +62,8 @@ public sealed class AgentEngine : ITaskEngine
+     private volatile bool _active, _resetPending, _hasStoppedTask;
+     /// <summary>Set by the Windows side: describes what is under the mouse.</summary>
+     public static Func<string?>? PointedAt;
++    /// <summary>Set by the Windows side: returns "process|title" of the active target window for per-app notes (Part 13).</summary>
++    public static Func<string?>? FrontApp;
+     private bool _carriedOutside; // the conversation holds text from outside: follow-ups keep asking before guarded actions
+     private volatile ToolContext? _current;
+ 
+@@ -745,7 +747,10 @@ public sealed class AgentEngine : ITaskEngine
+         var ch = Channel.CreateUnbounded<AskEvent>();
+         var context = Context();
+         var tools = Prompt.Compact(_tools.Schema(_groups));
+-        var payload = DeepSeek.Payload(Prompt.System(context) + Lessons.For(_messages) + (_jobAsked || _current?.UsedJob == true ? JobStore.Note() : ""), _messages, tools, context["progress"]?.ToString(), Streaming, thinking);
++        var appNote = AppNotes.For(FrontApp?.Invoke());
++        var progress = context["progress"]?.ToString();
++        if (appNote != null) progress = string.IsNullOrEmpty(progress) ? appNote : progress + "\n" + appNote;
++        var payload = DeepSeek.Payload(Prompt.System(context) + Lessons.For(_messages) + (_jobAsked || _current?.UsedJob == true ? JobStore.Note() : ""), _messages, tools, progress, Streaming, thinking);
+         _ = Task.Run(async () =>
+         {
+             var w = ch.Writer;
+diff --git a/app/Eychi/Core/AppNotes.cs b/app/Eychi/Core/AppNotes.cs
+new file mode 100644
+index 0000000..af58edf
+--- /dev/null
++++ b/app/Eychi/Core/AppNotes.cs
+@@ -0,0 +1,63 @@
++namespace Eychi.Services;
++
++/// <summary>Short, per-app shortcuts and trap warnings loaded ONLY when that app is in front (Part 13).</summary>
++public static class AppNotes
++{
++    public const string Telegram =
++        "APP NOTE (Telegram): Ctrl+0 = Saved Messages, Ctrl+F = search chats. To write a message click bottom [edit], never top search. Window title may be a chat name. Never send without approval.";
++
++    public const string Browser =
++        "APP NOTE (Browser): Ctrl+L = address bar, Ctrl+T = new tab, Ctrl+W = close tab (never close_app for a site), Ctrl+Shift+T = reopen tab, Ctrl+F = find, Alt+Left = back, F5 = refresh. On YouTube use '/', not Ctrl+L.";
++
++    public const string Word =
++        "APP NOTE (Word): Prefer office_read/office_write over clicking. Ctrl+S = save, Ctrl+End = document end, Ctrl+H = replace, Ctrl+P = print. For a brand-new file use create_document.";
++
++    public const string Excel =
++        "APP NOTE (Excel): Prefer office_read/office_write over clicking cells. Ctrl+G = Go To cell, Ctrl+S = save, F2 = edit cell, Ctrl+Home = A1. For a brand-new file use create_spreadsheet. Formulas use English names and commas.";
++
++    public const string Explorer =
++        "APP NOTE (Explorer): Prefer file_operation/find_files/list_folder over mouse dragging. Ctrl+L = address bar, Ctrl+Shift+N = new folder, F2 = rename, Alt+Up = parent folder, Alt+Left = back.";
++
++    /// <summary>Matches "process|title" (process wins over title so "winword|telegram.docx" loads Word, not Telegram). Returns null for other apps.</summary>
++    public static string? For(string? frontInfo)
++    {
++        if (string.IsNullOrWhiteSpace(frontInfo)) return null;
++        string proc = "", title = frontInfo;
++        int sep = frontInfo.IndexOf('|');
++        if (sep >= 0) { proc = frontInfo[..sep].Trim().ToLowerInvariant(); title = frontInfo[(sep + 1)..].Trim().ToLowerInvariant(); }
++        else title = frontInfo.Trim().ToLowerInvariant();
++
++        if (proc.Length > 0)
++        {
++            var byProc = MatchProcess(proc);
++            if (byProc != null) return byProc;
++            // Known unrelated process (e.g. notepad editing "excel_notes.txt"): do not load the wrong app's notes.
++            return null;
++        }
++        return MatchTitle(title);
++    }
++
++    private static string? MatchProcess(string p)
++    {
++        if (p.EndsWith(".exe", StringComparison.Ordinal)) p = p[..^4];
++        return p switch
++        {
++            "telegram" or "ayugram" or "unigram" => Telegram,
++            "chrome" or "msedge" or "firefox" or "brave" or "opera" => Browser,
++            "winword" => Word,
++            "excel" => Excel,
++            "explorer" => Explorer,
++            _ => null
++        };
++    }
++
++    private static string? MatchTitle(string t)
++    {
++        if (t.Contains("telegram", StringComparison.Ordinal)) return Telegram;
++        if (t.Contains("google chrome", StringComparison.Ordinal) || t.Contains("microsoft edge", StringComparison.Ordinal) || t.Contains("mozilla firefox", StringComparison.Ordinal)) return Browser;
++        if (t.EndsWith(" - word", StringComparison.Ordinal) || t.Contains("microsoft word", StringComparison.Ordinal)) return Word;
++        if (t.EndsWith(" - excel", StringComparison.Ordinal) || t.Contains("microsoft excel", StringComparison.Ordinal)) return Excel;
++        if (t.Contains("file explorer", StringComparison.Ordinal) || t.Contains("проводник", StringComparison.Ordinal)) return Explorer;
++        return null;
++    }
++}
+diff --git a/app/Eychi/Services/UiTools.Screen.cs b/app/Eychi/Services/UiTools.Screen.cs
+index f344cf0..777b9ba 100644
+--- a/app/Eychi/Services/UiTools.Screen.cs
++++ b/app/Eychi/Services/UiTools.Screen.cs
+@@ -549,9 +549,22 @@ public static partial class UiTools
+         catch (Exception x) when (x is System.Windows.Automation.ElementNotAvailableException or System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException) { return null; }
+     }
+ 
++    /// <summary>Active target window as "process|title" for per-app notes (Part 13).</summary>
++    public static string? FrontAppInfo()
++    {
++        var h = HasTarget ? _target : GetForegroundWindow();
++        if (h == IntPtr.Zero) return null;
++        GetWindowThreadProcessId(h, out int pid);
++        if (pid == Environment.ProcessId) return null;
++        var title = new StringBuilder(256);
++        GetWindowText(h, title, title.Capacity);
++        return $"{ProcessOf(h)}|{title}";
++    }
++
+     private static void RegisterScreen(ToolRegistry r, Dispatcher ui)
+     {
+         AgentEngine.PointedAt = UnderPointer;
++        AgentEngine.FrontApp = FrontAppInfo;
+         r.Add(new ToolDef("screenshot",
+             "Screenshot saved in Pictures\\Eychi and copied. window = one app's window only ('eychi' = this app). Without it: the screen or the area x1,y1,x2,y2 (0-1000). ONLY when the user asks for a screenshot; to see the screen yourself use look_screen.",
+             Arg.Schema("""{"type":"object","properties":{"window":{"type":"string","description":"Window title or program name to photograph. 'eychi' when the user means this app itself (Eychi, yourself, o‘zing, this app). Leave empty for whatever is on the screen."},"x1":{"type":"integer"},"y1":{"type":"integer"},"x2":{"type":"integer"},"y2":{"type":"integer"}}}"""),
+diff --git a/tests/Eychi.Tests/TelegramTests.cs b/tests/Eychi.Tests/TelegramTests.cs
+index d412bdc..25d3438 100644
+--- a/tests/Eychi.Tests/TelegramTests.cs
++++ b/tests/Eychi.Tests/TelegramTests.cs
+@@ -1,3 +1,6 @@
++using System.Net;
++using System.Text;
++using System.Text.Json.Nodes;
+ using Eychi.Models;
+ using Eychi.Services;
+ 
+@@ -109,5 +112,38 @@ public static class TelegramTests
+ 
+         (tools, calls) = Telegram(shortcutWorks: false);
+         Check((await Say(SkillRegistry.Standard(), tools, "saved messagesga salom deb yoz"))!.Contains("ocha olmadim") && !calls.Any(c => c.StartsWith("paste_text")), "telegram: never types into the wrong chat");
++
++        // Part 13: per-app notes loaded only for the active front app
++        Check(AppNotes.For("telegram|Ali Valiyev") == AppNotes.Telegram && AppNotes.Telegram.Length <= 300, "p13: Telegram chat title loads short Telegram note");
++        Check(AppNotes.For("chrome|YouTube - Google Chrome") == AppNotes.Browser && AppNotes.For("msedge|Docs") == AppNotes.Browser, "p13: Chrome/Edge load browser note");
++        Check(AppNotes.For("winword|telegram_notes.docx - Word") == AppNotes.Word, "p13: process name wins over misleading filename");
++        Check(AppNotes.For("excel|grades.xlsx - Excel") == AppNotes.Excel && AppNotes.For("explorer|Downloads") == AppNotes.Explorer, "p13: Excel and Explorer load their own notes");
++        Check(AppNotes.For("notepad|excel_telegram.txt - Notepad") == null && AppNotes.For(null) == null && AppNotes.For("") == null, "p13 negative: unrelated app or null loads no note");
++        Check(AppNotes.For("Saved Messages - Telegram Desktop") == AppNotes.Telegram, "p13: title fallback works when process is omitted");
++
++        var oldFront = AgentEngine.FrontApp;
++        try
++        {
++            AgentEngine.FrontApp = () => "telegram|Saved Messages";
++            var ai13 = new AppNoteAi();
++            var eng13 = new AgentEngine(new ToolRegistry(), new Gate(), true, ai13);
++            await foreach (var _ in eng13.RunAsync("salom", default)) { }
++            Check(ai13.LastBody.Contains("APP NOTE (Telegram)") && !ai13.LastBody.Contains("APP NOTE (Excel)") && !ai13.LastBody.Contains("APP NOTE (Word)"), "p13 engine: injects only Telegram note when Telegram is in front");
++            AgentEngine.FrontApp = () => "notepad|Untitled";
++            await foreach (var _ in eng13.RunAsync("yana", default)) { }
++            Check(!ai13.LastBody.Contains("APP NOTE ("), "p13 engine: injects zero app notes for unknown app");
++        }
++        finally { AgentEngine.FrontApp = oldFront; }
++    }
++
++    sealed class AppNoteAi : HttpMessageHandler
++    {
++        public string LastBody = "";
++        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
++        {
++            LastBody = await req.Content!.ReadAsStringAsync(ct);
++            var body = new JsonObject { ["choices"] = new JsonArray(new JsonObject { ["message"] = new JsonObject { ["content"] = "ok" } }) }.ToJsonString();
++            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
++        }
+     }
+ }

@@ -1,0 +1,62 @@
+[
+ {
+  "id": "T01",
+  "command": "Chrome'ni och",
+  "check": "Chrome oynasi ochildi"
+ },
+ {
+  "id": "T02",
+  "command": "Notepad'ni och va \"Salom dunyo\" deb yoz",
+  "check": "Notepad'da aynan shu matn bor"
+ },
+ {
+  "id": "T03",
+  "command": "Kalkulyatorni och va 125 ni 48 ga ko‘paytir",
+  "check": "Kalkulyatorda 6000 turibdi"
+ },
+ {
+  "id": "T04",
+  "command": "3-sinf matematikadan 10 ta savolli test hujjati yarat",
+  "check": "Word fayl ochiladi, 10 ta savol bor"
+ },
+ {
+  "id": "T05",
+  "command": "5 ta o‘quvchi uchun Excel baholar jadvali yarat, o‘rtacha bahoni formula bilan hisobla",
+  "check": "5 qator bor, o‘rtacha formula bilan"
+ },
+ {
+  "id": "T06",
+  "command": "Suv aylanishi mavzusida 6 slaydli taqdimot yarat",
+  "check": "6 ta slayd, mavzuga mos"
+ },
+ {
+  "id": "T07",
+  "command": "Ochiq Excel jadvaliga jami qatorini qo‘sh",
+  "check": "To‘g‘ri SUM qatori, eski ma’lumot o‘zgarmagan"
+ },
+ {
+  "id": "T08",
+  "command": "Ochiq Word hujjatining oxiriga \"Dars tugadi.\" deb yoz",
+  "check": "Matn oxirida, qolgani o‘zgarmagan"
+ },
+ {
+  "id": "T09",
+  "command": "Hujjatlarim papkasidagi fayllarni ko‘rib chiq",
+  "check": "Haqiqiy fayllar aytildi"
+ },
+ {
+  "id": "T10",
+  "command": "Internetdan Toshkent aholisi haqida ma’lumot top",
+  "check": "Javobda manba manzili bor"
+ },
+ {
+  "id": "T11",
+  "command": "Sozlamalarni ochib ekran yorqinligi bo‘limiga o‘t",
+  "check": "Display bo‘limi ochiq"
+ },
+ {
+  "id": "T12",
+  "command": "Notepad'da yozilgan matnni \"Yangi matn\" bilan almashtir",
+  "check": "Faqat \"Yangi matn\" qolgan"
+ }
+]

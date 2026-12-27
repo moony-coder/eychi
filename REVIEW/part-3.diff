@@ -1,0 +1,147 @@
+diff --git a/app/Eychi/Core/FastPath.cs b/app/Eychi/Core/FastPath.cs
+index e489022..369cccc 100644
+--- a/app/Eychi/Core/FastPath.cs
++++ b/app/Eychi/Core/FastPath.cs
+@@ -64,6 +64,8 @@ public static class FastPath
+         A("ctrl+v", "Joylashtirilmoqda", "Joylashtirildi.", false, "joylashtir", "joylashtirish", "qistir", "paste", "vstav", "vstavi");
+         A("ctrl+a", "Hammasi tanlanmoqda", "Hammasi tanlandi.", false, "hammasini tanla", "hammasi tanla", "barchasini tanla", "barchasi tanla", "hammasini belgila", "select all", "vibrat vse", "viberi vse");
+         A("ctrl+z", "Bekor qilinmoqda", "Oxirgi amal ortga qaytarildi.", false, "ortga qaytar", "orqaga qaytar", "undo");
++        A("ctrl+y", "Qayta bajarilmoqda", "Oxirgi bekor qilingan amal qaytarildi.", false, "qayta bajar", "oldinga qaytar", "redo");
++        A("ctrl+shift+t", "Yopilgan varaq ochilmoqda", "Yopilgan varaq qayta ochildi.", false, "yopilgan tabni och", "yopilgan varaqni och", "yopilgan tab och", "reopen tab", "reopen closed tab");
+         A("ctrl+t", "Yangi varaq ochilmoqda", "Yangi varaq ochildi.", true, "yangi tab", "yangi varaq", "yangi tab och", "yangi varaq och", "yangi vkladka", "new tab", "novaya vkladka");
+         A("ctrl+n", "Yangisi ochilmoqda", "Yangi oyna yoki hujjat ochildi.", false, "yangi oyna", "yangi oyna och", "yangi hujjat", "yangi hujjat och", "yangi fayl", "new window", "new document", "novoe okno");
+         A("ctrl+w", "Varaq yopilmoqda", "Varaq yopildi.", false, "tab yop", "varaq yop", "close tab", "zakroy vkladku");
+@@ -79,7 +81,7 @@ public static class FastPath
+         A("ctrl+u", "Tagiga chizilmoqda", "Tagiga chizish bosildi.", false, "tagiga chiz", "tagiga chiziq", "underline");
+         A("volumeup", "Ovoz balandlatilmoqda", "Ovoz balandladi.", false, "ovozni kotar", "ovoz kotar", "ovozni balandlat", "ovozni balandlantir", "ovozni oshir", "balandroq", "volume up", "gromche");
+         A("volumedown", "Ovoz pasaytirilmoqda", "Ovoz pasaydi.", false, "ovozni pasaytir", "ovoz pasaytir", "ovozni kamaytir", "pastroq ovoz", "volume down", "tishe");
+-        A("playpause", "Ijro / pauza", "Ijro tugmasi bosildi.", false, "pauza", "pauza qil", "pause", "pause video", "davom ettir", "play", "toxtat", "toxtating", "videoni toxtat", "video toxtat", "videoni toxtatish", "musiqani toxtat", "musiqa videoni toxtat", "videoni pauza qil", "videoni qoy", "videoni davom ettir", "stop video");
++        A("playpause", "Ijro / pauza", "Ijro tugmasi bosildi.", false, "pauza", "pauza qil", "pause", "pause video", "davom ettir", "play", "ijro et", "toxtat", "toxtating", "videoni toxtat", "video toxtat", "videoni toxtatish", "musiqani toxtat", "musiqa videoni toxtat", "videoni pauza qil", "videoni qoy", "videoni qaytib qoy", "videoni davom ettir", "stop video");
+         A("nexttrack", "Keyingisi", "Keyingisiga o‘tdim.", false, "keyingi qoshiq", "keyingi trek", "next song");
+         A("alt+tab", "Oyna almashtirilmoqda", "Oynani almashtirdim.", false, "oynani almashtir", "keyingi oyna", "switch window");
+         A("ctrl+e", "Markazga tekislanmoqda", "Markazga tekislash bosildi.", false, "markazga", "markazga tekisla", "center");
+@@ -91,7 +93,7 @@ public static class FastPath
+ 
+     private static readonly Dictionary<string, string> Sites = new(StringComparer.Ordinal)
+     {
+-        ["youtube"] = "https://www.youtube.com", ["yutub"] = "https://www.youtube.com", ["google"] = "https://www.google.com", ["gugl"] = "https://www.google.com",
++        ["youtube"] = "https://www.youtube.com", ["yutub"] = "https://www.youtube.com", ["yutib"] = "https://www.youtube.com", ["yetib"] = "https://www.youtube.com", ["google"] = "https://www.google.com", ["gugl"] = "https://www.google.com",
+         ["gmail"] = "https://mail.google.com", ["chatgpt"] = "https://chatgpt.com", ["gemini"] = "https://gemini.google.com", ["wikipedia"] = "https://www.wikipedia.org",
+         // Stage 33
+         ["classroom"] = "https://classroom.google.com", ["klassrum"] = "https://classroom.google.com",
+@@ -148,6 +150,12 @@ public static class FastPath
+         if (open == close) return null; // neither verb, or both: not ours
+         var verbs = open ? OpenVerbs : CloseVerbs;
+         var rest = tokens.Where(t => !verbs.Contains(t)).ToList();
++        bool siteTabOnly = false;
++        if (close && rest.Count is 2 or 3 && rest[^1] is "tab" or "tabni" or "tabini" or "teb" or "tebni" or "tebini" or "vkladka" or "vkladkasini")
++        {
++            rest.RemoveAt(rest.Count - 1);
++            siteTabOnly = true; // never let "chrome tabini yop" close the entire Chrome app window
++        }
+         if (rest.Count == 0 || rest.Count > 2) return null;
+         // Uzbek accusative "-ni" ("chrome'ni", "chromeni", "chrome ni")
+         if (rest.Count == 2 && rest[1] == "ni") rest.RemoveAt(1);
+@@ -161,7 +169,7 @@ public static class FastPath
+         // the recogniser often gets one letter wrong in a long app name; only for opening, never for closing
+         if (open && name.Length >= 7 && !Apps.ContainsKey(name) && !Sites.ContainsKey(name))
+             name = Apps.Keys.FirstOrDefault(k => k.Length >= 7 && OneLetterApart(k, name)) ?? name;
+-        if (Apps.TryGetValue(name, out var app))
++        if (Apps.TryGetValue(name, out var app) && !siteTabOnly)
+         {
+             if (open)
+                 return new Plan(new Step("launch_app", Json("name", app.app)), new Step("wait_for_window", $"{{\"title\":{Q(app.title)},\"seconds\":8,\"look\":false}}"),
+@@ -198,7 +206,7 @@ public static class FastPath
+ 
+     private static string SiteTitle(string key) => key switch
+     {
+-        "youtube" or "yutub" => "YouTube",
++        "youtube" or "yutub" or "yutib" or "yetib" => "YouTube",
+         "google" or "gugl" => "Google",
+         "chatgpt" => "ChatGPT",
+         "deepseek" => "DeepSeek",
+@@ -253,7 +261,7 @@ public static class FastPath
+             return new Plan(new Step("set_volume", """{"delta":15}"""), null, "Ovoz balandlatilmoqda", "Ovoz balandlatildi.", "Ovoz balandlatildi.");
+         if (t is "ovozni pasaytir" or "ovozini pasaytir" or "ovoz pasaytir" or "ovozni kamaytir" or "ovozini kamaytir" or "pastroq ovoz" or "volume down" or "quieter" or "tishe")
+             return new Plan(new Step("set_volume", """{"delta":-15}"""), null, "Ovoz pasaytirilmoqda", "Ovoz pasaytirildi.", "Ovoz pasaytirildi.");
+-        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:ovozni|ovozini|ovoz|volume|set volume(?: to)?|gromkost)\s+(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilib ber|qoy|tushir|kotar|balandlat|balandlantir|chiqar|set))?$");
++        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:ovozni|ovozini|ovozning|ovoz|volume|set volume(?: to)?|gromkost)\s+(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilib|qilib ber|qoy|tushir|kotar|balandlat|balandlantir|chiqar|set))?$");
+         if (m.Success && int.Parse(m.Groups[1].Value) <= 100)
+         {
+             int lvl = int.Parse(m.Groups[1].Value);
+@@ -266,13 +274,13 @@ public static class FastPath
+     private static Plan? Brightness(string raw)
+     {
+         var t = string.Join(' ', Translit(raw).Replace("‘", "").Replace("'", "").Split(new[] { ' ', '.', '!', '?', '%', ',' }, StringSplitOptions.RemoveEmptyEntries));
+-        if (t is "yoruglikni pasaytir" or "ekran yorugligini pasaytir" or "yoruglikni kamaytir" or "yoruglikni tushir" or "qorongiroq qil" or "qorongiroq" or "xiraroq qil" or "ekranni pasaytir" or "brightness down" or "dim screen" or "dimmer" or "yarkost menshe" or "yarkost vniz" or "poniz yarkost")
++        if (t is "yoruglikni pasaytir" or "yorugligingni pasaytir" or "yorugligining pasaytir" or "ekran yorugligini pasaytir" or "yoruglikni kamaytir" or "yoruglikni tushir" or "qorongiroq qil" or "qorongiroq" or "xiraroq qil" or "ekranni pasaytir" or "brightness down" or "dim screen" or "dimmer" or "yarkost menshe" or "yarkost vniz" or "poniz yarkost")
+             return new Plan(new Step("set_brightness", """{"delta":-20}"""), null, "Yorug‘lik pasaytirilmoqda", "Ekran yorug‘ligi pasaytirildi.", "Ekran yorug‘ligi pasaytirildi.");
+-        if (t is "yoruglikni kotar" or "ekran yorugligini kotar" or "yoruglikni oshir" or "yoruglikni balandlat" or "yoruglikni balandlantir" or "yorugroq qil" or "yorugroq" or "brightness up" or "brighter" or "yarkost bolshe" or "yarkost vverx" or "povis yarkost")
++        if (t is "yoruglikni kotar" or "yorugligingni kotar" or "ekran yorugligini kotar" or "yoruglikni oshir" or "yoruglikni balandlat" or "yoruglikni balandlantir" or "yorugroq qil" or "yorugroq" or "brightness up" or "brighter" or "yarkost bolshe" or "yarkost vverx" or "povis yarkost")
+             return new Plan(new Step("set_brightness", """{"delta":20}"""), null, "Yorug‘lik oshirilmoqda", "Ekran yorug‘ligi oshirildi.", "Ekran yorug‘ligi oshirildi.");
+         if (t is "yoruglik necha foiz" or "yoruglik qancha" or "ekran yorugligi qancha" or "brightness" or "current brightness")
+             return new Plan(new Step("set_brightness", "{}"), null, "Yorug‘lik tekshirilmoqda", "Ekran yorug‘ligi tekshirildi.", "Ekran yorug‘ligi tekshirildi.");
+-        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:ekran\s+)?(?:yoruglikni|yorugligini|yoruglik|brightness|set brightness(?: to)?|yarkost)\s+(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilib ber|qoy|tushir|kotar|oshir|set))?$");
++        var m = System.Text.RegularExpressions.Regex.Match(t, @"^(?:ekran\s+)?(?:yoruglikni|yorugligini|yorugligingni|yorugligining|yoruglik|brightness|set brightness(?: to)?|yarkost)\s+(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilib|qilib ber|qoy|tushir|kotar|oshir|set))?$");
+         if (m.Success && int.Parse(m.Groups[1].Value) <= 100)
+         {
+             int lvl = int.Parse(m.Groups[1].Value);
+@@ -284,16 +292,16 @@ public static class FastPath
+     /// <summary>Instant native Windows system commands without opening Settings or calling AI.</summary>
+     private static Plan? SystemCmd(string raw)
+     {
+-        var t = string.Join(' ', Translit(raw).Replace("‘", "").Replace("'", "").Split(new[] { ' ', '.', '!', '?', ',' }, StringSplitOptions.RemoveEmptyEntries));
++        var t = string.Join(' ', Translit(raw).Replace("‘", "").Replace("'", "").Split(new[] { ' ', '.', '!', '?', ',', '-' }, StringSplitOptions.RemoveEmptyEntries));
+         (string action, string say, string done)? hit = t switch
+         {
+             "qorongi rejim" or "tungi mavzu" or "dark mode" or "dark theme" or "temnaya tema" => ("dark_mode", "Qorong‘i rejim yoqilmoqda", "Qorong‘i rejim yoqildi."),
+             "yorug rejim" or "kunduzgi mavzu" or "light mode" or "light theme" or "svetlaya tema" => ("light_mode", "Yorug‘ rejim yoqilmoqda", "Yorug‘ rejim yoqildi."),
+             "batareya" or "zaryad" or "batareya necha foiz" or "zaryad qancha" or "battery" or "battery status" or "zaryad batarei" => ("battery", "Batareya tekshirilmoqda", "Batareya holati ko‘rsatildi."),
+             "ish stolini korsat" or "ish stoliga ot" or "hamma oynani yashir" or "show desktop" or "desktop" => ("show_desktop", "Ish stoli ko‘rsatilmoqda", "Ish stoli ko‘rsatildi."),
+-            "oynani kattalashtir" or "kattalashtir" or "maximize" or "maximize window" => ("maximize_window", "Oyna kattalashtirilmoqda", "Oyna kattalashtirildi."),
++            "oynani kattalashtir" or "kattalashtir" or "katta qil" or "oynani katta qil" or "maximize" or "maximize window" => ("maximize_window", "Oyna kattalashtirilmoqda", "Oyna kattalashtirildi."),
+             "yashir" or "minimize" or "minimize window" => ("minimize_window", "Oyna kichraytirilmoqda", "Oyna kichraytirildi."),
+-            "oynani kichraytir" => ("smaller_window", "Oyna kichraytirilmoqda", "Oyna kichikroq qilindi."),
++            "oynani kichraytir" or "kichikroq qil" or "oynani kichikroq qil" or "oynani maydaroq qil" or "oynani maydaroq qilgin" or "oynani maydaroq qilgin da" => ("smaller_window", "Oyna kichraytirilmoqda", "Oyna kichikroq qilindi."),
+             "ekranni qulfla" or "qulfla" or "lock screen" or "lock computer" or "lock" => ("lock", "Ekran qulflanmoqda", "Ekran qulflandi."),
+             "ekranni ochir" or "turn off screen" or "screen off" => ("screen_off", "Ekran o‘chirilmoqda", "Ekran o‘chirildi."),
+             "tungi rejim" or "night light" or "nochnoy svet" => ("night_light_settings", "Tungi rejim sozlamalari ochilmoqda", "Tungi rejim sozlamalari ochildi."),
+@@ -320,7 +328,7 @@ public static class FastPath
+         };
+         if (lvl == null)
+         {
+-            var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilin|qiling|qilib ber|qoy|tushir|kotar|oshir|set))?$");
++            var m = System.Text.RegularExpressions.Regex.Match(t, @"^(\d{1,3})(?:\s*(?:foiz|foizga|ga|percent))?(?:\s+(?:qil|qilib|qilin|qiling|qilib ber|qoy|tushir|kotar|oshir|set))?$");
+             if (m.Success && int.Parse(m.Groups[1].Value) <= 100) lvl = int.Parse(m.Groups[1].Value);
+         }
+         if (lvl is not { } v) return null;
+diff --git a/tests/Eychi.Tests/VoiceTests.cs b/tests/Eychi.Tests/VoiceTests.cs
+index 6676d2d..7df0208 100644
+--- a/tests/Eychi.Tests/VoiceTests.cs
++++ b/tests/Eychi.Tests/VoiceTests.cs
+@@ -57,6 +57,25 @@ public static class VoiceTests
+         Check(Tool("tarixnomani och") == null, "fast: unknown name -> AI"); // stage 33: "fayllarni och" is now a known place (file manager)
+         Check(Tool("Chrome'ni och yop") == null, "fast: both verbs -> AI");
+         Check(Tool(new string('x', 80)) == null, "fast: long text -> AI");
++        // Part 3: real tasks.jsonl AI-path additions + strict negative cases
++        Check(Tool("yetibni och.") == "open_item" && Arg0("yetibni och.") == "https://www.youtube.com", "fast p3: yetibni och -> YouTube");
++        Check(Tool("yutibni och") == "open_item" && Arg0("yutibni och") == "https://www.youtube.com", "fast p3: yutibni och -> YouTube");
++        Check(Tool("youtube tebini yop.") == "close_tab" && Arg0("youtube tebini yop.") == "YouTube" && !FastPath.TryMatch("youtube tebini yop.")!.EarlySafe, "fast p3: youtube tebini yop -> close_tab YouTube (not early-safe)");
++        Check(Tool("telegram web tabini yop") == "close_tab" && Arg0("telegram web tabini yop") == "Telegram", "fast p3: telegram web tabini yop -> close_tab Telegram");
++        Check(Tool("chrome tabini yop") == null, "fast p3 negative: chrome tabini yop must NOT close_app Chrome");
++        Check(Tool("ovozning 100% qil.") == "set_volume" && FastPath.TryMatch("ovozning 100% qil.")!.Main.ArgsJson == """{"level":100}""", "fast p3: ovozning 100% qil -> set_volume 100");
++        Check(Tool("yorug‘ligingni pasaytir.") == "set_brightness" && FastPath.TryMatch("yorug‘ligingni pasaytir.")!.Main.ArgsJson == """{"delta":-20}""", "fast p3: yorug‘ligingni pasaytir -> set_brightness -20");
++        Check(Tool("yorug‘lik 5%.") == "set_brightness" && FastPath.TryMatch("yorug‘lik 5%.")!.Main.ArgsJson == """{"level":5}""", "fast p3: yorug‘lik 5% -> set_brightness 5");
++        Check(FastPath.TryMatch("katta qil.")?.Main.Tool == "system_control" && Arg0("katta qil.") == "maximize_window", "fast p3: katta qil -> maximize_window");
++        Check(FastPath.TryMatch("oynani maydaroq qilgin-da.")?.Main.Tool == "system_control" && Arg0("oynani maydaroq qilgin-da.") == "smaller_window", "fast p3: oynani maydaroq qilgin-da -> smaller_window");
++        string? KeysOf(string s) { var p = FastPath.TryMatch(s); return p?.Main.Tool == "press_keys" ? JsonNode.Parse(p.Main.ArgsJson)!["keys"]!.GetValue<string>() : null; }
++        Check(KeysOf("ijro et.") == "playpause" && !FastPath.TryMatch("ijro et.")!.EarlySafe, "fast p3: ijro et -> playpause (not early-safe)");
++        Check(KeysOf("qayta bajar") == "ctrl+y" && !FastPath.TryMatch("qayta bajar")!.EarlySafe, "fast p3: qayta bajar -> ctrl+y (not early-safe)");
++        Check(KeysOf("yopilgan tabni och") == "ctrl+shift+t" && !FastPath.TryMatch("yopilgan tabni och")!.EarlySafe, "fast p3: yopilgan tabni och -> ctrl+shift+t (not early-safe)");
++        Check(FastPath.TryFollowUp("70% qilib.", "set_brightness")?.Main.ArgsJson == """{"level":70}""", "fast p3: follow-up 70% qilib -> set_brightness 70");
++        Check(Tool("xabarni yubor") == null && Tool("sinov faylini o‘chir") == null && Tool("ronaldu deb yoz.") == null, "fast p3 negative: send/delete/write never hit FastPath");
++        Check(Tool("shriftni katta qil") == null && Tool("ovozning balandligi qanday?") == null && Tool("yetib yoz") == null && Tool("qayta") == null && Tool("videoni qayta") == null, "fast p3 negative: similar phrases go to AI");
++        Check(FastPath.TryMatchAll("xabarni yubor va chrome'ni och") == null && FastPath.TryMatchAll("faylni och va o‘chir") == null, "fast p3 negative: mixed multi-step with send/delete goes to AI");
+ 
+         // ---- wake word
+         (bool heard, string cmd) W(string t) { var r = WakeWord.Detect(t); return (r.Heard, r.Command); }

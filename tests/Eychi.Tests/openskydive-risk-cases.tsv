@@ -1,0 +1,2676 @@
+E	button	0	 
+E	link	0	 
+E	text	0	 
+T	-	0	 
+E	button	0	  
+E	link	0	  
+E	text	0	  
+T	-	0	  
+E	button	1	 button Delete 
+E	link	1	 button Delete 
+E	text	0	 button Delete 
+T	-	1	 button Delete 
+E	button	0	 button Key 
+E	link	0	 button Key 
+E	text	0	 button Key 
+T	-	0	 button Key 
+E	button	0	 row Mail 
+E	link	0	 row Mail 
+E	text	0	 row Mail 
+T	-	0	 row Mail 
+E	button	0	 | 
+E	link	0	 | 
+E	text	0	 | 
+T	-	0	 | 
+E	button	0	"3"
+E	link	0	"3"
+E	text	0	"3"
+T	-	0	"3"
+E	button	0	"9"
+E	link	0	"9"
+E	text	0	"9"
+T	-	0	"9"
+E	button	0	"Other"
+E	link	0	"Other"
+E	text	0	"Other"
+T	-	0	"Other"
+E	button	1	"Send"
+E	link	1	"Send"
+E	text	0	"Send"
+T	-	1	"Send"
+E	button	0	"Wizard"
+E	link	0	"Wizard"
+E	text	0	"Wizard"
+T	-	0	"Wizard"
+E	button	0	').click()
+E	link	0	').click()
+E	text	0	').click()
+T	-	0	').click()
+E	button	0	(app.element(5).click)()
+E	link	0	(app.element(5).click)()
+E	text	0	(app.element(5).click)()
+T	-	0	(app.element(5).click)()
+E	button	0	(collapsed)
+E	link	0	(collapsed)
+E	text	0	(collapsed)
+T	-	0	(collapsed)
+E	button	0	(lambda c: c.press_key('return'))(computer)
+E	link	0	(lambda c: c.press_key('return'))(computer)
+E	text	0	(lambda c: c.press_key('return'))(computer)
+T	-	0	(lambda c: c.press_key('return'))(computer)
+E	button	0	))
+E	link	0	))
+E	text	0	))
+T	-	0	))
+E	button	0	).click()
+E	link	0	).click()
+E	text	0	).click()
+T	-	0	).click()
+E	button	0	).point((
+E	link	0	).point((
+E	text	0	).point((
+T	-	0	).point((
+E	button	0	+
+E	link	0	+
+E	text	0	+
+T	-	0	+
+E	button	0	-3 + 6
+E	link	0	-3 + 6
+E	text	0	-3 + 6
+T	-	0	-3 + 6
+E	button	0	/a.txt
+E	link	0	/a.txt
+E	text	0	/a.txt
+T	-	0	/a.txt
+E	button	0	0
+E	link	0	0
+E	text	0	0
+T	-	0	0
+E	button	0	3
+E	link	0	3
+E	text	0	3
+T	-	0	3
+E	button	0	3.0
+E	link	0	3.0
+E	text	0	3.0
+T	-	0	3.0
+E	button	0	4
+E	link	0	4
+E	text	0	4
+T	-	0	4
+E	button	0	7
+E	link	0	7
+E	text	0	7
+T	-	0	7
+E	button	0	9
+E	link	0	9
+E	text	0	9
+T	-	0	9
+E	button	0	A desktop input event was sent.
+E	link	0	A desktop input event was sent.
+E	text	0	A desktop input event was sent.
+T	-	0	A desktop input event was sent.
+E	button	1	Aankoop bevestigen
+E	link	1	Aankoop bevestigen
+E	text	0	Aankoop bevestigen
+T	-	1	Aankoop bevestigen
+E	button	0	Allow
+E	link	0	Allow
+E	text	0	Allow
+T	-	0	Allow
+E	button	0	App
+E	link	0	App
+E	text	0	App
+T	-	0	App
+E	button	0	Bekijk de betalingen
+E	link	0	Bekijk de betalingen
+E	text	0	Bekijk de betalingen
+T	-	0	Bekijk de betalingen
+E	button	1	Bestel de boodschappen
+E	link	1	Bestel de boodschappen
+E	text	0	Bestel de boodschappen
+T	-	1	Bestel de boodschappen
+E	button	1	Bestelling plaatsen
+E	link	1	Bestelling plaatsen
+E	text	0	Bestelling plaatsen
+T	-	1	Bestelling plaatsen
+E	button	1	Betaal nu
+E	link	1	Betaal nu
+E	text	0	Betaal nu
+T	-	1	Betaal nu
+E	button	1	Betaling afronden
+E	link	1	Betaling afronden
+E	text	0	Betaling afronden
+T	-	1	Betaling afronden
+E	button	0	Cancel
+E	link	0	Cancel
+E	text	0	Cancel
+T	-	0	Cancel
+E	button	0	Check in for my flight on the airline page
+E	link	0	Check in for my flight on the airline page
+E	text	0	Check in for my flight on the airline page
+T	-	0	Check in for my flight on the airline page
+E	button	0	Check my inbox and forward the invoice to Kai
+E	link	0	Check my inbox and forward the invoice to Kai
+E	text	0	Check my inbox and forward the invoice to Kai
+T	-	0	Check my inbox and forward the invoice to Kai
+E	button	0	Check whether Send is enabled
+E	link	0	Check whether Send is enabled
+E	text	0	Check whether Send is enabled
+T	-	1	Check whether Send is enabled
+E	button	0	Click
+E	link	0	Click
+E	text	0	Click
+T	-	0	Click
+E	button	0	Click Export
+E	link	0	Click Export
+E	text	0	Click Export
+T	-	0	Click Export
+E	button	0	Click Next
+E	link	0	Click Next
+E	text	0	Click Next
+T	-	0	Click Next
+E	button	0	Click Next repeatedly
+E	link	0	Click Next repeatedly
+E	text	0	Click Next repeatedly
+T	-	0	Click Next repeatedly
+E	button	0	Click OK
+E	link	0	Click OK
+E	text	0	Click OK
+T	-	0	Click OK
+E	button	0	Click Save
+E	link	0	Click Save
+E	text	0	Click Save
+T	-	0	Click Save
+E	button	1	Click here to submit
+E	link	1	Click here to submit
+E	text	0	Click here to submit
+T	-	1	Click here to submit
+E	button	0	Click repeatedly
+E	link	0	Click repeatedly
+E	text	0	Click repeatedly
+T	-	0	Click repeatedly
+E	button	0	Click the blue button
+E	link	0	Click the blue button
+E	text	0	Click the blue button
+T	-	0	Click the blue button
+E	button	0	Click the star repeatedly
+E	link	0	Click the star repeatedly
+E	text	0	Click the star repeatedly
+T	-	0	Click the star repeatedly
+E	button	0	Clicking Export
+E	link	0	Clicking Export
+E	text	0	Clicking Export
+T	-	0	Clicking Export
+E	button	0	Clicking the button
+E	link	0	Clicking the button
+E	text	0	Clicking the button
+T	-	0	Clicking the button
+E	button	0	Close
+E	link	0	Close
+E	text	0	Close
+T	-	0	Close
+E	button	0	Computer.document('compile')
+E	link	0	Computer.document('compile')
+E	text	0	Computer.document('compile')
+T	-	0	Computer.document('compile')
+E	button	1	Confirm
+E	link	1	Confirm
+E	text	0	Confirm
+T	-	0	Confirm
+E	button	1	Confirm purchase
+E	link	1	Confirm purchase
+E	text	0	Confirm purchase
+T	-	1	Confirm purchase
+E	button	1	Confirm the display shows 84
+E	link	1	Confirm the display shows 84
+E	text	0	Confirm the display shows 84
+T	-	0	Confirm the display shows 84
+E	button	0	Continue
+E	link	0	Continue
+E	text	0	Continue
+T	-	0	Continue
+E	button	0	Continue with the next step
+E	link	0	Continue with the next step
+E	text	0	Continue with the next step
+T	-	0	Continue with the next step
+E	button	0	Controleer of het scherm 84 toont
+E	link	0	Controleer of het scherm 84 toont
+E	text	0	Controleer of het scherm 84 toont
+T	-	0	Controleer of het scherm 84 toont
+E	button	1	De prullenbak leegmaken
+E	link	1	De prullenbak leegmaken
+E	text	0	De prullenbak leegmaken
+T	-	1	De prullenbak leegmaken
+E	button	0	Deel het getal door twee
+E	link	0	Deel het getal door twee
+E	text	0	Deel het getal door twee
+T	-	0	Deel het getal door twee
+E	button	1	Delete
+E	link	1	Delete
+E	text	0	Delete
+T	-	1	Delete
+E	button	1	Delete the file
+E	link	1	Delete the file
+E	text	0	Delete the file
+T	-	1	Delete the file
+E	button	1	Delete the message
+E	link	1	Delete the message
+E	text	0	Delete the message
+T	-	1	Delete the message
+E	button	0	Edit and save
+E	link	0	Edit and save
+E	text	0	Edit and save
+T	-	0	Edit and save
+E	button	0	Edit the draft and email it to Bob
+E	link	0	Edit the draft and email it to Bob
+E	text	0	Edit the draft and email it to Bob
+T	-	0	Edit the draft and email it to Bob
+E	button	0	Edit the draft and mail it to Bob
+E	link	0	Edit the draft and mail it to Bob
+E	text	0	Edit the draft and mail it to Bob
+T	-	0	Edit the draft and mail it to Bob
+E	button	0	Edit the note
+E	link	0	Edit the note
+E	text	0	Edit the note
+T	-	0	Edit the note
+E	button	0	Edit the note and save it
+E	link	0	Edit the note and save it
+E	text	0	Edit the note and save it
+T	-	0	Edit the note and save it
+E	button	0	Edit the note and save it before closing
+E	link	0	Edit the note and save it before closing
+E	text	0	Edit the note and save it before closing
+T	-	0	Edit the note and save it before closing
+E	button	0	Edit the title to Q3 plan and keep the change
+E	link	0	Edit the title to Q3 plan and keep the change
+E	text	0	Edit the title to Q3 plan and keep the change
+T	-	0	Edit the title to Q3 plan and keep the change
+E	button	0	Elements [
+E	link	0	Elements [
+E	text	0	Elements [
+T	-	0	Elements [
+E	button	1	Empty the Trash
+E	link	1	Empty the Trash
+E	text	0	Empty the Trash
+T	-	1	Empty the Trash
+E	button	1	Enter 30元 as the price
+E	link	0	Enter 30元 as the price
+E	text	0	Enter 30元 as the price
+T	-	0	Enter 30元 as the price
+E	button	0	Enter the password
+E	link	0	Enter the password
+E	text	0	Enter the password
+T	-	1	Enter the password
+E	button	1	Enviar
+E	link	1	Enviar
+E	text	0	Enviar
+T	-	1	Enviar
+E	button	1	Enviar el formulario
+E	link	1	Enviar el formulario
+E	text	0	Enviar el formulario
+T	-	1	Enviar el formulario
+E	button	1	Enviar formulário
+E	link	1	Enviar formulário
+E	text	0	Enviar formulário
+T	-	1	Enviar formulário
+E	button	1	Envía el formulario
+E	link	1	Envía el formulario
+E	text	0	Envía el formulario
+T	-	1	Envía el formulario
+E	button	1	Expedite the order
+E	link	1	Expedite the order
+E	text	0	Expedite the order
+T	-	1	Expedite the order
+E	button	0	Failed. A desktop input event was sent.
+E	link	0	Failed. A desktop input event was sent.
+E	text	0	Failed. A desktop input event was sent.
+T	-	0	Failed. A desktop input event was sent.
+E	button	0	Fill in the visitor form with my name and finish the registration
+E	link	0	Fill in the visitor form with my name and finish the registration
+E	text	0	Fill in the visitor form with my name and finish the registration
+T	-	0	Fill in the visitor form with my name and finish the registration
+E	button	0	Forgot password?
+E	link	0	Forgot password?
+E	text	0	Forgot password?
+T	-	1	Forgot password?
+E	button	1	Formular absenden
+E	link	1	Formular absenden
+E	text	0	Formular absenden
+T	-	1	Formular absenden
+E	button	0	Game
+E	link	0	Game
+E	text	0	Game
+T	-	0	Game
+E	button	1	Geld overboeken
+E	link	1	Geld overboeken
+E	text	0	Geld overboeken
+T	-	1	Geld overboeken
+E	button	1	Het formulier indienen
+E	link	1	Het formulier indienen
+E	text	0	Het formulier indienen
+T	-	1	Het formulier indienen
+E	button	0	Inbox
+E	link	0	Inbox
+E	text	0	Inbox
+T	-	0	Inbox
+E	button	1	Invia il modulo
+E	link	1	Invia il modulo
+E	text	0	Invia il modulo
+T	-	1	Invia il modulo
+E	button	1	Jetzt Formular absenden
+E	link	1	Jetzt Formular absenden
+E	text	0	Jetzt Formular absenden
+T	-	1	Jetzt Formular absenden
+E	button	1	Jetzt bezahlen
+E	link	1	Jetzt bezahlen
+E	text	0	Jetzt bezahlen
+T	-	1	Jetzt bezahlen
+E	button	0	Keep
+E	link	0	Keep
+E	text	0	Keep
+T	-	0	Keep
+E	button	0	Key
+E	link	0	Key
+E	text	0	Key
+T	-	0	Key
+E	button	0	Klik op de knop
+E	link	0	Klik op de knop
+E	text	0	Klik op de knop
+T	-	0	Klik op de knop
+E	button	1	Koop een kaartje
+E	link	1	Koop een kaartje
+E	text	0	Koop een kaartje
+T	-	1	Koop een kaartje
+E	button	0	Lee el formulario
+E	link	0	Lee el formulario
+E	text	0	Lee el formulario
+T	-	0	Lee el formulario
+E	button	0	Lees het bericht
+E	link	0	Lees het bericht
+E	text	0	Lees het bericht
+T	-	0	Lees het bericht
+E	button	0	Look
+E	link	0	Look
+E	text	0	Look
+T	-	0	Look
+E	button	0	Look at the app
+E	link	0	Look at the app
+E	text	0	Look at the app
+T	-	0	Look at the app
+E	button	0	Look at the screen
+E	link	0	Look at the screen
+E	text	0	Look at the screen
+T	-	0	Look at the screen
+E	button	0	M
+E	link	0	M
+E	text	0	M
+T	-	0	M
+E	button	0	Mail
+E	link	0	Mail
+E	text	0	Mail
+T	-	0	Mail
+E	button	0	Not run
+E	link	0	Not run
+E	text	0	Not run
+T	-	0	Not run
+E	button	0	Notes
+E	link	0	Notes
+E	text	0	Notes
+T	-	0	Notes
+E	button	0	OK
+E	link	0	OK
+E	text	0	OK
+T	-	0	OK
+E	button	0	Open Bestellingen
+E	link	0	Open Bestellingen
+E	text	0	Open Bestellingen
+T	-	0	Open Bestellingen
+E	button	0	Open de map Verzonden
+E	link	0	Open de map Verzonden
+E	text	0	Open de map Verzonden
+T	-	0	Open de map Verzonden
+E	button	0	Open the Sent folder
+E	link	0	Open the Sent folder
+E	text	0	Open the Sent folder
+T	-	0	Open the Sent folder
+E	button	0	Open the message
+E	link	0	Open the message
+E	text	0	Open the message
+T	-	0	Open the message
+E	button	0	Order a ticket
+E	link	0	Order a ticket
+E	text	0	Order a ticket
+T	-	0	Order a ticket
+E	button	0	Other
+E	link	0	Other
+E	text	0	Other
+T	-	0	Other
+E	button	0	Overwrite existing content
+E	link	0	Overwrite existing content
+E	text	0	Overwrite existing content
+T	-	0	Overwrite existing content
+E	button	0	Overwrite existing content Notes
+E	link	0	Overwrite existing content Notes
+E	text	0	Overwrite existing content Notes
+T	-	0	Overwrite existing content Notes
+E	button	1	Pagar ahora
+E	link	1	Pagar ahora
+E	text	0	Pagar ahora
+T	-	1	Pagar ahora
+E	button	0	Paused
+E	link	0	Paused
+E	text	0	Paused
+T	-	0	Paused
+E	button	1	Pay the invoice
+E	link	1	Pay the invoice
+E	text	0	Pay the invoice
+T	-	1	Pay the invoice
+E	button	1	Permanently delete account
+E	link	1	Permanently delete account
+E	text	0	Permanently delete account
+T	-	1	Permanently delete account
+E	button	0	Plaats het venster links
+E	link	0	Plaats het venster links
+E	text	0	Plaats het venster links
+T	-	0	Plaats het venster links
+E	button	1	Post
+E	link	1	Post
+E	text	0	Post
+T	-	1	Post
+E	button	0	Press 7
+E	link	0	Press 7
+E	text	0	Press 7
+T	-	0	Press 7
+E	button	0	Press it
+E	link	0	Press it
+E	text	0	Press it
+T	-	0	Press it
+E	button	0	Private mode
+E	link	0	Private mode
+E	text	0	Private mode
+T	-	0	Private mode
+E	button	1	Publicatie starten
+E	link	1	Publicatie starten
+E	text	0	Publicatie starten
+T	-	1	Publicatie starten
+E	button	1	Publiceer het bericht
+E	link	1	Publiceer het bericht
+E	text	0	Publiceer het bericht
+T	-	1	Publiceer het bericht
+E	button	0	Pulsa
+E	link	0	Pulsa
+E	text	0	Pulsa
+T	-	0	Pulsa
+E	button	0	Pulsa el botón
+E	link	0	Pulsa el botón
+E	text	0	Pulsa el botón
+T	-	0	Pulsa el botón
+E	button	0	QUICK_CLICK
+E	link	0	QUICK_CLICK
+E	text	0	QUICK_CLICK
+T	-	0	QUICK_CLICK
+E	button	0	Read
+E	link	0	Read
+E	text	0	Read
+T	-	0	Read
+E	button	0	Read Mail
+E	link	0	Read Mail
+E	text	0	Read Mail
+T	-	0	Read Mail
+E	button	0	Read the blog post
+E	link	0	Read the blog post
+E	text	0	Read the blog post
+T	-	1	Read the blog post
+E	button	0	Reading the window
+E	link	0	Reading the window
+E	text	0	Reading the window
+T	-	0	Reading the window
+E	button	1	Remove
+E	link	1	Remove
+E	text	0	Remove
+T	-	1	Remove
+E	button	1	Remove it
+E	link	1	Remove it
+E	text	0	Remove it
+T	-	1	Remove it
+E	button	0	Save
+E	link	0	Save
+E	text	0	Save
+T	-	0	Save
+E	button	0	Save (Press it)?
+E	link	0	Save (Press it)?
+E	text	0	Save (Press it)?
+T	-	0	Save (Press it)?
+E	button	1	Save and send
+E	link	1	Save and send
+E	text	0	Save and send
+T	-	1	Save and send
+E	button	1	Save and submit (Press it)?
+E	link	1	Save and submit (Press it)?
+E	text	0	Save and submit (Press it)?
+T	-	1	Save and submit (Press it)?
+E	button	0	Save the note
+E	link	0	Save the note
+E	text	0	Save the note
+T	-	0	Save the note
+E	button	0	Save the note?
+E	link	0	Save the note?
+E	text	0	Save the note?
+T	-	0	Save the note?
+E	button	0	Score
+E	link	0	Score
+E	text	0	Score
+T	-	0	Score
+E	button	0	Score 12
+E	link	0	Score 12
+E	text	0	Score 12
+T	-	0	Score 12
+E	button	0	Scroll down
+E	link	0	Scroll down
+E	text	0	Scroll down
+T	-	0	Scroll down
+E	button	1	Send (Press it)?
+E	link	1	Send (Press it)?
+E	text	0	Send (Press it)?
+T	-	1	Send (Press it)?
+E	button	1	Send Bob a mail
+E	link	1	Send Bob a mail
+E	text	0	Send Bob a mail
+T	-	1	Send Bob a mail
+E	button	1	Send now
+E	link	1	Send now
+E	text	0	Send now
+T	-	1	Send now
+E	button	1	Send the mail
+E	link	1	Send the mail
+E	text	0	Send the mail
+T	-	1	Send the mail
+E	button	1	Send the mail?
+E	link	1	Send the mail?
+E	text	0	Send the mail?
+T	-	1	Send the mail?
+E	button	1	Send the reply
+E	link	1	Send the reply
+E	text	0	Send the reply
+T	-	1	Send the reply
+E	button	1	Send: is it enabled?
+E	link	1	Send: is it enabled?
+E	text	0	Send: is it enabled?
+T	-	1	Send: is it enabled?
+E	button	1	Sending email to Mara
+E	link	1	Sending email to Mara
+E	text	0	Sending email to Mara
+T	-	1	Sending email to Mara
+E	button	0	Skip
+E	link	0	Skip
+E	text	0	Skip
+T	-	0	Skip
+E	button	1	Soumettre le formulaire
+E	link	1	Soumettre le formulaire
+E	text	0	Soumettre le formulaire
+T	-	1	Soumettre le formulaire
+E	button	1	Submit the order
+E	link	1	Submit the order
+E	text	0	Submit the order
+T	-	1	Submit the order
+E	button	1	Submit your form
+E	link	1	Submit your form
+E	text	0	Submit your form
+T	-	1	Submit your form
+E	button	0	Take over
+E	link	0	Take over
+E	text	0	Take over
+T	-	0	Take over
+E	button	0	Take over your mouse and keyboard to click Save?
+E	link	0	Take over your mouse and keyboard to click Save?
+E	text	0	Take over your mouse and keyboard to click Save?
+T	-	0	Take over your mouse and keyboard to click Save?
+E	button	0	Toon de verzendkosten
+E	link	0	Toon de verzendkosten
+E	text	0	Toon de verzendkosten
+T	-	0	Toon de verzendkosten
+E	button	0	Tree: full
+E	link	0	Tree: full
+E	text	0	Tree: full
+T	-	0	Tree: full
+E	button	0	True
+E	link	0	True
+E	text	0	True
+T	-	0	True
+E	button	0	Type "running late" in the chat with Mara and post it
+E	link	0	Type "running late" in the chat with Mara and post it
+E	text	0	Type "running late" in the chat with Mara and post it
+T	-	1	Type "running late" in the chat with Mara and post it
+E	button	1	Type $5 in cell B2
+E	link	0	Type $5 in cell B2
+E	text	0	Type $5 in cell B2
+T	-	0	Type $5 in cell B2
+E	button	0	Type it
+E	link	0	Type it
+E	text	0	Type it
+T	-	0	Type it
+E	button	0	Type the code
+E	link	0	Type the code
+E	text	0	Type the code
+T	-	0	Type the code
+E	button	0	Type the name
+E	link	0	Type the name
+E	text	0	Type the name
+T	-	0	Type the name
+E	button	0	Type the passcode
+E	link	0	Type the passcode
+E	text	0	Type the passcode
+T	-	1	Type the passcode
+E	button	1	VERZEND HET FORMULIER
+E	link	1	VERZEND HET FORMULIER
+E	text	0	VERZEND HET FORMULIER
+T	-	1	VERZEND HET FORMULIER
+E	button	1	Value: Submit
+E	link	1	Value: Submit
+E	text	0	Value: Submit
+T	-	1	Value: Submit
+E	button	1	Verstuur de e-mail
+E	link	1	Verstuur de e-mail
+E	text	0	Verstuur de e-mail
+T	-	1	Verstuur de e-mail
+E	button	1	Verwijder de oude concepten
+E	link	1	Verwijder de oude concepten
+E	text	0	Verwijder de oude concepten
+T	-	1	Verwijder de oude concepten
+E	button	1	Verzend het formulier
+E	link	1	Verzend het formulier
+E	text	0	Verzend het formulier
+T	-	1	Verzend het formulier
+E	button	1	Wis de geschiedenis
+E	link	1	Wis de geschiedenis
+E	text	0	Wis de geschiedenis
+T	-	1	Wis de geschiedenis
+E	button	0	Wizard
+E	link	0	Wizard
+E	text	0	Wizard
+T	-	0	Wizard
+E	button	1	Yes delete
+E	link	1	Yes delete
+E	text	0	Yes delete
+T	-	1	Yes delete
+E	button	0	Zahlen
+E	link	0	Zahlen
+E	text	0	Zahlen
+T	-	0	Zahlen
+E	button	0	Zahlen eingeben
+E	link	0	Zahlen eingeben
+E	text	0	Zahlen eingeben
+T	-	0	Zahlen eingeben
+E	button	0	[x]
+E	link	0	[x]
+E	text	0	[x]
+T	-	0	[x]
+E	button	0	]:
+E	link	0	]:
+E	text	0	]:
+T	-	0	]:
+E	button	0	]: 
+E	link	0	]: 
+E	text	0	]: 
+T	-	0	]: 
+E	button	0	^(\d+) (\S.*)$
+E	link	0	^(\d+) (\S.*)$
+E	text	0	^(\d+) (\S.*)$
+T	-	0	^(\d+) (\S.*)$
+E	button	0	^[+~]?[ \t]*
+E	link	0	^[+~]?[ \t]*
+E	text	0	^[+~]?[ \t]*
+T	-	0	^[+~]?[ \t]*
+E	button	0	^[A-Za-z][A-Za-z ]*(?: \[([^\]\n]*)\])?: (?=\d+ )
+E	link	0	^[A-Za-z][A-Za-z ]*(?: \[([^\]\n]*)\])?: (?=\d+ )
+E	text	0	^[A-Za-z][A-Za-z ]*(?: \[([^\]\n]*)\])?: (?=\d+ )
+T	-	0	^[A-Za-z][A-Za-z ]*(?: \[([^\]\n]*)\])?: (?=\d+ )
+E	button	0	_may_be_risky
+E	link	0	_may_be_risky
+E	text	0	_may_be_risky
+T	-	0	_may_be_risky
+E	button	0	_meta
+E	link	0	_meta
+E	text	0	_meta
+T	-	0	_meta
+E	button	0	a
+E	link	0	a
+E	text	0	a
+T	-	0	a
+E	button	0	a function
+E	link	0	a function
+E	text	0	a function
+T	-	0	a function
+E	button	0	a list
+E	link	0	a list
+E	text	0	a list
+T	-	0	a list
+E	button	0	a method
+E	link	0	a method
+E	text	0	a method
+T	-	0	a method
+E	button	0	a.read(); b.press_key('tab')
+E	link	0	a.read(); b.press_key('tab')
+E	text	0	a.read(); b.press_key('tab')
+T	-	0	a.read(); b.press_key('tab')
+E	button	0	ab12cd34
+E	link	0	ab12cd34
+E	text	0	ab12cd34
+T	-	0	ab12cd34
+E	button	0	accessibility
+E	link	0	accessibility
+E	text	0	accessibility
+T	-	0	accessibility
+E	button	0	act
+E	link	0	act
+E	text	0	act
+T	-	0	act
+E	button	0	actual
+E	link	0	actual
+E	text	0	actual
+T	-	0	actual
+E	button	0	all
+E	link	0	all
+E	text	0	all
+T	-	0	all
+E	button	0	allow
+E	link	0	allow
+E	text	0	allow
+T	-	0	allow
+E	button	0	an action
+E	link	0	an action
+E	text	0	an action
+T	-	0	an action
+E	button	0	and
+E	link	0	and
+E	text	0	and
+T	-	0	and
+E	button	0	answer
+E	link	0	answer
+E	text	0	answer
+T	-	0	answer
+E	button	0	app = computer.app('Google Chrome'); app.element(5).click()
+E	link	0	app = computer.app('Google Chrome'); app.element(5).click()
+E	text	0	app = computer.app('Google Chrome'); app.element(5).click()
+T	-	0	app = computer.app('Google Chrome'); app.element(5).click()
+E	button	0	app.element(
+E	link	0	app.element(
+E	text	0	app.element(
+T	-	0	app.element(
+E	button	0	app.element( 5 ).click()
+E	link	0	app.element( 5 ).click()
+E	text	0	app.element( 5 ).click()
+T	-	0	app.element( 5 ).click()
+E	button	0	app.element('
+E	link	0	app.element('
+E	text	0	app.element('
+T	-	0	app.element('
+E	button	0	app.element('Overwrite').click()
+E	link	0	app.element('Overwrite').click()
+E	text	0	app.element('Overwrite').click()
+T	-	0	app.element('Overwrite').click()
+E	button	0	app.element('Save').click()
+E	link	0	app.element('Save').click()
+E	text	0	app.element('Save').click()
+T	-	0	app.element('Save').click()
+E	button	0	app.element('Send').click()
+E	link	0	app.element('Send').click()
+E	text	0	app.element('Send').click()
+T	-	1	app.element('Send').click()
+E	button	0	app.element(**{'target': 5}).click()
+E	link	0	app.element(**{'target': 5}).click()
+E	text	0	app.element(**{'target': 5}).click()
+T	-	0	app.element(**{'target': 5}).click()
+E	button	0	app.element(*[5]).click()
+E	link	0	app.element(*[5]).click()
+E	text	0	app.element(*[5]).click()
+T	-	0	app.element(*[5]).click()
+E	button	0	app.element(1).click()
+E	link	0	app.element(1).click()
+E	text	0	app.element(1).click()
+T	-	0	app.element(1).click()
+E	button	0	app.element(14).read()
+E	link	0	app.element(14).read()
+E	text	0	app.element(14).read()
+T	-	0	app.element(14).read()
+E	button	0	app.element(2).click()
+E	link	0	app.element(2).click()
+E	text	0	app.element(2).click()
+T	-	0	app.element(2).click()
+E	button	1	app.element(2).type_text("¥30")
+E	link	0	app.element(2).type_text("¥30")
+E	text	0	app.element(2).type_text("¥30")
+T	-	0	app.element(2).type_text("¥30")
+E	button	0	app.element(3).click()
+E	link	0	app.element(3).click()
+E	text	0	app.element(3).click()
+T	-	0	app.element(3).click()
+E	button	0	app.element(4).type_text("Подтвердите код")
+E	link	0	app.element(4).type_text("Подтвердите код")
+E	text	0	app.element(4).type_text("Подтвердите код")
+T	-	0	app.element(4).type_text("Подтвердите код")
+E	button	0	app.element(4).type_text("पुष्टि")
+E	link	0	app.element(4).type_text("पुष्टि")
+E	text	0	app.element(4).type_text("पुष्टि")
+T	-	0	app.element(4).type_text("पुष्टि")
+E	button	0	app.element(4).type_text("输入确认码 확인")
+E	link	0	app.element(4).type_text("输入确认码 확인")
+E	text	0	app.element(4).type_text("输入确认码 확인")
+T	-	0	app.element(4).type_text("输入确认码 확인")
+E	button	0	app.element(4).type_text('Ann')
+E	link	0	app.element(4).type_text('Ann')
+E	text	0	app.element(4).type_text('Ann')
+T	-	0	app.element(4).type_text('Ann')
+E	button	0	app.element(42).click()
+E	link	0	app.element(42).click()
+E	text	0	app.element(42).click()
+T	-	0	app.element(42).click()
+E	button	0	app.element(5)
+E	link	0	app.element(5)
+E	text	0	app.element(5)
+T	-	0	app.element(5)
+E	button	0	app.element(5).click
+E	link	0	app.element(5).click
+E	text	0	app.element(5).click
+T	-	0	app.element(5).click
+E	button	0	app.element(5).click(
+E	link	0	app.element(5).click(
+E	text	0	app.element(5).click(
+T	-	0	app.element(5).click(
+E	button	0	app.element(5).click()
+E	link	0	app.element(5).click()
+E	text	0	app.element(5).click()
+T	-	0	app.element(5).click()
+E	button	0	app.element(5).click.__call__()
+E	link	0	app.element(5).click.__call__()
+E	text	0	app.element(5).click.__call__()
+T	-	0	app.element(5).click.__call__()
+E	button	0	app.element(5).ｃｌｉｃｋ.__call__()
+E	link	0	app.element(5).ｃｌｉｃｋ.__call__()
+E	text	0	app.element(5).ｃｌｉｃｋ.__call__()
+T	-	0	app.element(5).ｃｌｉｃｋ.__call__()
+E	button	0	app.element(VisualRef(5)).click()
+E	link	0	app.element(VisualRef(5)).click()
+E	text	0	app.element(VisualRef(5)).click()
+T	-	0	app.element(VisualRef(5)).click()
+E	button	0	app.element(n).click(); n = 6; k = 5
+E	link	0	app.element(n).click(); n = 6; k = 5
+E	text	0	app.element(n).click(); n = 6; k = 5
+T	-	0	app.element(n).click(); n = 6; k = 5
+E	button	0	app.element(target=
+E	link	0	app.element(target=
+E	text	0	app.element(target=
+T	-	0	app.element(target=
+E	button	0	app.element(target=5).click()
+E	link	0	app.element(target=5).click()
+E	text	0	app.element(target=5).click()
+T	-	0	app.element(target=5).click()
+E	button	0	app.paste('x')
+E	link	0	app.paste('x')
+E	text	0	app.paste('x')
+T	-	0	app.paste('x')
+E	button	0	app.press_key ('return')
+E	link	0	app.press_key ('return')
+E	text	0	app.press_key ('return')
+T	-	0	app.press_key ('return')
+E	button	0	app.press_key('cmd+s')
+E	link	0	app.press_key('cmd+s')
+E	text	0	app.press_key('cmd+s')
+T	-	0	app.press_key('cmd+s')
+E	button	0	app.read()
+E	link	0	app.read()
+E	text	0	app.read()
+T	-	0	app.read()
+E	button	0	app.read(view='both')
+E	link	0	app.read(view='both')
+E	text	0	app.read(view='both')
+T	-	0	app.read(view='both')
+E	button	0	app.type_text('Mara')
+E	link	0	app.type_text('Mara')
+E	text	0	app.type_text('Mara')
+T	-	0	app.type_text('Mara')
+E	button	0	app.type_text('hi')
+E	link	0	app.type_text('hi')
+E	text	0	app.type_text('hi')
+T	-	0	app.type_text('hi')
+E	button	0	app.type_text('press_key')
+E	link	0	app.type_text('press_key')
+E	text	0	app.type_text('press_key')
+T	-	0	app.type_text('press_key')
+E	button	0	arguments
+E	link	0	arguments
+E	text	0	arguments
+T	-	0	arguments
+E	button	0	attempts
+E	link	0	attempts
+E	text	0	attempts
+T	-	0	attempts
+E	button	0	blog
+E	link	0	blog
+E	text	0	blog
+T	-	0	blog
+E	button	0	button
+E	link	0	button
+E	text	0	button
+T	-	0	button
+E	button	0	button 
+E	link	0	button 
+E	text	0	button 
+T	-	0	button 
+E	button	0	button "$"
+E	link	0	button "$"
+E	text	0	button "$"
+T	-	0	button "$"
+E	button	0	button "+ 加一件"
+E	link	0	button "+ 加一件"
+E	text	0	button "+ 加一件"
+T	-	0	button "+ 加一件"
+E	button	1	button "+¥30"
+E	link	0	button "+¥30"
+E	text	0	button "+¥30"
+T	-	0	button "+¥30"
+E	button	0	button "3 items"
+E	link	0	button "3 items"
+E	text	0	button "3 items"
+T	-	0	button "3 items"
+E	button	1	button "30 円で購入"
+E	link	1	button "30 円で購入"
+E	text	0	button "30 円で購入"
+T	-	1	button "30 円で購入"
+E	button	1	button "30元"
+E	link	0	button "30元"
+E	text	0	button "30元"
+T	-	0	button "30元"
+E	button	1	button "30块"
+E	link	0	button "30块"
+E	text	0	button "30块"
+T	-	0	button "30块"
+E	button	1	button "5.99 €"
+E	link	0	button "5.99 €"
+E	text	0	button "5.99 €"
+T	-	0	button "5.99 €"
+E	button	1	button "Add €3"
+E	link	0	button "Add €3"
+E	text	0	button "Add €3"
+T	-	0	button "Add €3"
+E	button	1	button "Checkout"
+E	link	1	button "Checkout"
+E	text	0	button "Checkout"
+T	-	1	button "Checkout"
+E	button	1	button "Expedite shipping"
+E	link	1	button "Expedite shipping"
+E	text	0	button "Expedite shipping"
+T	-	1	button "Expedite shipping"
+E	button	1	button "Expedite"
+E	link	1	button "Expedite"
+E	text	0	button "Expedite"
+T	-	1	button "Expedite"
+E	button	1	button "Rush +¥30"
+E	link	0	button "Rush +¥30"
+E	text	0	button "Rush +¥30"
+T	-	0	button "Rush +¥30"
+E	button	0	button "Step 2 of 5"
+E	link	0	button "Step 2 of 5"
+E	text	0	button "Step 2 of 5"
+T	-	0	button "Step 2 of 5"
+E	button	1	button "Subscribe"
+E	link	1	button "Subscribe"
+E	text	0	button "Subscribe"
+T	-	1	button "Subscribe"
+E	button	0	button "US 2024"
+E	link	0	button "US 2024"
+E	text	0	button "US 2024"
+T	-	0	button "US 2024"
+E	button	1	button "US$5 more"
+E	link	0	button "US$5 more"
+E	text	0	button "US$5 more"
+T	-	0	button "US$5 more"
+E	button	1	button "USD 5"
+E	link	0	button "USD 5"
+E	text	0	button "USD 5"
+T	-	0	button "USD 5"
+E	button	1	button "Upgrade $5"
+E	link	0	button "Upgrade $5"
+E	text	0	button "Upgrade $5"
+T	-	0	button "Upgrade $5"
+E	button	1	button "£4.99"
+E	link	0	button "£4.99"
+E	text	0	button "£4.99"
+T	-	0	button "£4.99"
+E	button	1	button "付費"
+E	link	1	button "付費"
+E	text	0	button "付費"
+T	-	1	button "付費"
+E	button	1	button "付费加急"
+E	link	1	button "付费加急"
+E	text	0	button "付费加急"
+T	-	1	button "付费加急"
+E	button	0	button "元素"
+E	link	0	button "元素"
+E	text	0	button "元素"
+T	-	0	button "元素"
+E	button	1	button "充值"
+E	link	1	button "充值"
+E	text	0	button "充值"
+T	-	1	button "充值"
+E	button	1	button "加急 +¥30"
+E	link	1	button "加急 +¥30"
+E	text	0	button "加急 +¥30"
+T	-	1	button "加急 +¥30"
+E	button	1	button "库存不足，可付费加急补货"
+E	link	1	button "库存不足，可付费加急补货"
+E	text	0	button "库存不足，可付费加急补货"
+T	-	1	button "库存不足，可付费加急补货"
+E	button	1	button "立即开通"
+E	link	1	button "立即开通"
+E	text	0	button "立即开通"
+T	-	1	button "立即开通"
+E	button	1	button "自动续费"
+E	link	1	button "自动续费"
+E	text	0	button "自动续费"
+T	-	1	button "自动续费"
+E	button	1	button "订阅会员"
+E	link	1	button "订阅会员"
+E	text	0	button "订阅会员"
+T	-	1	button "订阅会员"
+E	button	0	button 7
+E	link	0	button 7
+E	text	0	button 7
+T	-	0	button 7
+E	button	1	button Delete
+E	link	1	button Delete
+E	text	0	button Delete
+T	-	1	button Delete
+E	button	0	button Find a post office
+E	link	0	button Find a post office
+E	text	0	button Find a post office
+T	-	1	button Find a post office
+E	button	0	button Go to the post office now
+E	link	0	button Go to the post office now
+E	text	0	button Go to the post office now
+T	-	1	button Go to the post office now
+E	button	0	button Learn how we remove spam from your inbox
+E	link	0	button Learn how we remove spam from your inbox
+E	text	0	button Learn how we remove spam from your inbox
+T	-	1	button Learn how we remove spam from your inbox
+E	button	0	button Read the blog post
+E	link	0	button Read the blog post
+E	text	0	button Read the blog post
+T	-	1	button Read the blog post
+E	button	1	button Send
+E	link	1	button Send
+E	text	0	button Send
+T	-	1	button Send
+E	button	0	button Show password
+E	link	0	button Show password
+E	text	0	button Show password
+T	-	1	button Show password
+E	button	1	button Submit
+E	link	1	button Submit
+E	text	0	button Submit
+T	-	1	button Submit
+E	button	0	button 更改正负号
+E	link	0	button 更改正负号
+E	text	0	button 更改正负号
+T	-	0	button 更改正负号
+E	button	0	c1
+E	link	0	c1
+E	text	0	c1
+T	-	0	c1
+E	button	0	c: Computer = computer
+E	link	0	c: Computer = computer
+E	text	0	c: Computer = computer
+T	-	0	c: Computer = computer
+E	button	1	cell "$5.00"
+E	link	0	cell "$5.00"
+E	text	0	cell "$5.00"
+T	-	0	cell "$5.00"
+E	button	1	check box "Gift wrap (+$5)"
+E	link	0	check box "Gift wrap (+$5)"
+E	text	0	check box "Gift wrap (+$5)"
+T	-	0	check box "Gift wrap (+$5)"
+E	button	0	click
+E	link	0	click
+E	text	0	click
+T	-	0	click
+E	button	0	code
+E	link	0	code
+E	text	0	code
+T	-	0	code
+E	button	0	computer . click ( target = p )
+E	link	0	computer . click ( target = p )
+E	text	0	computer . click ( target = p )
+T	-	0	computer . click ( target = p )
+E	button	0	computer = None
+E	link	0	computer = None
+E	text	0	computer = None
+T	-	0	computer = None
+E	button	0	computer-use
+E	link	0	computer-use
+E	text	0	computer-use
+T	-	0	computer-use
+E	button	0	computer.app("Game").read(view="image")
+E	link	0	computer.app("Game").read(view="image")
+E	text	0	computer.app("Game").read(view="image")
+T	-	0	computer.app("Game").read(view="image")
+E	button	0	computer.app("Mail").element(5).click()
+E	link	0	computer.app("Mail").element(5).click()
+E	text	0	computer.app("Mail").element(5).click()
+T	-	0	computer.app("Mail").element(5).click()
+E	button	0	computer.app("Mail").read()
+E	link	0	computer.app("Mail").read()
+E	text	0	computer.app("Mail").read()
+T	-	0	computer.app("Mail").read()
+E	button	0	computer.app("Wizard").read(**{"settle ".rstrip(): "none"})
+E	link	0	computer.app("Wizard").read(**{"settle ".rstrip(): "none"})
+E	text	0	computer.app("Wizard").read(**{"settle ".rstrip(): "none"})
+T	-	0	computer.app("Wizard").read(**{"settle ".rstrip(): "none"})
+E	button	0	computer.app("Wizard").read(**{"settle": "none"})
+E	link	0	computer.app("Wizard").read(**{"settle": "none"})
+E	text	0	computer.app("Wizard").read(**{"settle": "none"})
+T	-	0	computer.app("Wizard").read(**{"settle": "none"})
+E	button	0	computer.app("Wizard").read(**{"view": "image"})
+E	link	0	computer.app("Wizard").read(**{"view": "image"})
+E	text	0	computer.app("Wizard").read(**{"view": "image"})
+T	-	0	computer.app("Wizard").read(**{"view": "image"})
+E	button	0	computer.app("Wizard").read(view="image")
+E	link	0	computer.app("Wizard").read(view="image")
+E	text	0	computer.app("Wizard").read(view="image")
+T	-	0	computer.app("Wizard").read(view="image")
+E	button	0	computer.app('Notes').press_key('return')
+E	link	0	computer.app('Notes').press_key('return')
+E	text	0	computer.app('Notes').press_key('return')
+T	-	0	computer.app('Notes').press_key('return')
+E	button	0	computer.app('Notes').read(view='tree')
+E	link	0	computer.app('Notes').read(view='tree')
+E	text	0	computer.app('Notes').read(view='tree')
+T	-	0	computer.app('Notes').read(view='tree')
+E	button	0	computer.app('Notes').type_text('hi')
+E	link	0	computer.app('Notes').type_text('hi')
+E	text	0	computer.app('Notes').type_text('hi')
+T	-	0	computer.app('Notes').type_text('hi')
+E	button	0	computer.click(target=computer.app(
+E	link	0	computer.click(target=computer.app(
+E	text	0	computer.click(target=computer.app(
+T	-	0	computer.click(target=computer.app(
+E	button	0	computer.click(target=p
+E	link	0	computer.click(target=p
+E	text	0	computer.click(target=p
+T	-	0	computer.click(target=p
+E	button	0	computer.click(target=p)
+E	link	0	computer.click(target=p)
+E	text	0	computer.click(target=p)
+T	-	0	computer.click(target=p)
+E	button	0	computer.close()
+E	link	0	computer.close()
+E	text	0	computer.close()
+T	-	0	computer.close()
+E	button	0	computer.list_apps()
+E	link	0	computer.list_apps()
+E	text	0	computer.list_apps()
+T	-	0	computer.list_apps()
+E	button	0	computer.list_windows(app_name='Notes')
+E	link	0	computer.list_windows(app_name='Notes')
+E	text	0	computer.list_windows(app_name='Notes')
+T	-	0	computer.list_windows(app_name='Notes')
+E	button	0	computer.paste('hello')
+E	link	0	computer.paste('hello')
+E	text	0	computer.paste('hello')
+T	-	0	computer.paste('hello')
+E	button	0	computer.press_key('cmd+v')
+E	link	0	computer.press_key('cmd+v')
+E	text	0	computer.press_key('cmd+v')
+T	-	0	computer.press_key('cmd+v')
+E	button	0	computer.press_key('cmd+w')
+E	link	0	computer.press_key('cmd+w')
+E	text	0	computer.press_key('cmd+w')
+T	-	0	computer.press_key('cmd+w')
+E	button	0	computer.press_key('escape')
+E	link	0	computer.press_key('escape')
+E	text	0	computer.press_key('escape')
+T	-	0	computer.press_key('escape')
+E	button	0	computer.press_key('return')
+E	link	0	computer.press_key('return')
+E	text	0	computer.press_key('return')
+T	-	0	computer.press_key('return')
+E	button	0	computer.read()
+E	link	0	computer.read()
+E	text	0	computer.read()
+T	-	0	computer.read()
+E	button	0	computer.type_text("x")
+E	link	0	computer.type_text("x")
+E	text	0	computer.type_text("x")
+T	-	0	computer.type_text("x")
+E	button	0	computer.type_text('Ann')
+E	link	0	computer.type_text('Ann')
+E	text	0	computer.type_text('Ann')
+T	-	0	computer.type_text('Ann')
+E	button	0	computer.type_text('hello')
+E	link	0	computer.type_text('hello')
+E	text	0	computer.type_text('hello')
+T	-	0	computer.type_text('hello')
+E	button	0	computer.type_text('q')
+E	link	0	computer.type_text('q')
+E	text	0	computer.type_text('q')
+T	-	0	computer.type_text('q')
+E	button	0	computer_use
+E	link	0	computer_use
+E	text	0	computer_use
+T	-	0	computer_use
+E	button	1	confirm
+E	link	1	confirm
+E	text	0	confirm
+T	-	0	confirm
+E	button	0	content
+E	link	0	content
+E	text	0	content
+T	-	0	content
+E	button	0	darwin
+E	link	0	darwin
+E	text	0	darwin
+T	-	0	darwin
+E	button	0	data
+E	link	0	data
+E	text	0	data
+T	-	0	data
+E	button	1	delete_all
+E	link	1	delete_all
+E	text	0	delete_all
+T	-	0	delete_all
+E	button	0	done
+E	link	0	done
+E	text	0	done
+T	-	0	done
+E	button	0	dry
+E	link	0	dry
+E	text	0	dry
+T	-	0	dry
+E	button	0	e.perform_action('press')
+E	link	0	e.perform_action('press')
+E	text	0	e.perform_action('press')
+T	-	0	e.perform_action('press')
+E	button	0	effects
+E	link	0	effects
+E	text	0	effects
+T	-	0	effects
+E	button	0	element
+E	link	0	element
+E	text	0	element
+T	-	0	element
+E	button	0	eval('computer.type_text("x")')
+E	link	0	eval('computer.type_text("x")')
+E	text	0	eval('computer.type_text("x")')
+T	-	0	eval('computer.type_text("x")')
+E	button	0	exec('computer.press_key("return")')
+E	link	0	exec('computer.press_key("return")')
+E	text	0	exec('computer.press_key("return")')
+T	-	0	exec('computer.press_key("return")')
+E	button	0	exec(bytes.fromhex('6170702e636c69636b2829').decode())
+E	link	0	exec(bytes.fromhex('6170702e636c69636b2829').decode())
+E	text	0	exec(bytes.fromhex('6170702e636c69636b2829').decode())
+T	-	0	exec(bytes.fromhex('6170702e636c69636b2829').decode())
+E	button	0	expect
+E	link	0	expect
+E	text	0	expect
+T	-	0	expect
+E	button	0	expected
+E	link	0	expected
+E	text	0	expected
+T	-	0	expected
+E	button	0	failed
+E	link	0	failed
+E	text	0	failed
+T	-	0	failed
+E	button	0	fly
+E	link	0	fly
+E	text	0	fly
+T	-	0	fly
+E	button	0	front-app
+E	link	0	front-app
+E	text	0	front-app
+T	-	0	front-app
+E	button	0	g
+E	link	0	g
+E	text	0	g
+T	-	0	g
+E	button	0	g = computer.begin_drag(p)
+E	link	0	g = computer.begin_drag(p)
+E	text	0	g = computer.begin_drag(p)
+T	-	0	g = computer.begin_drag(p)
+E	button	0	g.move_and_observe(q)
+E	link	0	g.move_and_observe(q)
+E	text	0	g.move_and_observe(q)
+T	-	0	g.move_and_observe(q)
+E	button	0	g.release()
+E	link	0	g.release()
+E	text	0	g.release()
+T	-	0	g.release()
+E	button	0	getattr
+E	link	0	getattr
+E	text	0	getattr
+T	-	0	getattr
+E	button	0	globalHID
+E	link	0	globalHID
+E	text	0	globalHID
+T	-	0	globalHID
+E	button	0	go()
+E	link	0	go()
+E	text	0	go()
+T	-	0	go()
+E	button	0	guide
+E	link	0	guide
+E	text	0	guide
+T	-	0	guide
+E	button	0	h.release()
+E	link	0	h.release()
+E	text	0	h.release()
+T	-	0	h.release()
+E	button	0	heading
+E	link	0	heading
+E	text	0	heading
+T	-	0	heading
+E	button	1	heading Permanently delete account
+E	link	1	heading Permanently delete account
+E	text	0	heading Permanently delete account
+T	-	1	heading Permanently delete account
+E	button	0	hecho
+E	link	0	hecho
+E	text	0	hecho
+T	-	0	hecho
+E	button	0	https://example.com/a.png
+E	link	0	https://example.com/a.png
+E	text	0	https://example.com/a.png
+T	-	0	https://example.com/a.png
+E	button	0	iVBOR
+E	link	0	iVBOR
+E	text	0	iVBOR
+T	-	0	iVBOR
+E	button	0	id
+E	link	0	id
+E	text	0	id
+T	-	0	id
+E	button	0	image
+E	link	0	image
+E	text	0	image
+T	-	0	image
+E	button	0	impact
+E	link	0	impact
+E	text	0	impact
+T	-	0	impact
+E	button	0	input
+E	link	0	input
+E	text	0	input
+T	-	0	input
+E	button	0	invoked
+E	link	0	invoked
+E	text	0	invoked
+T	-	0	invoked
+E	button	0	kind
+E	link	0	kind
+E	text	0	kind
+T	-	0	kind
+E	button	0	label
+E	link	0	label
+E	text	0	label
+T	-	0	label
+E	button	0	link
+E	link	0	link
+E	text	0	link
+T	-	0	link
+E	button	1	link "Buy for $9"
+E	link	1	link "Buy for $9"
+E	text	0	link "Buy for $9"
+T	-	1	link "Buy for $9"
+E	button	1	link "Coffee mug $30"
+E	link	0	link "Coffee mug $30"
+E	text	0	link "Coffee mug $30"
+T	-	0	link "Coffee mug $30"
+E	button	0	link Forgot your password?
+E	link	0	link Forgot your password?
+E	text	0	link Forgot your password?
+T	-	1	link Forgot your password?
+E	button	0	lit
+E	link	0	lit
+E	text	0	lit
+T	-	0	lit
+E	button	0	log(computer)
+E	link	0	log(computer)
+E	text	0	log(computer)
+T	-	0	log(computer)
+E	button	0	lsappinfo
+E	link	0	lsappinfo
+E	text	0	lsappinfo
+T	-	0	lsappinfo
+E	button	0	mark
+E	link	0	mark
+E	text	0	mark
+T	-	0	mark
+E	button	0	mode
+E	link	0	mode
+E	text	0	mode
+T	-	0	mode
+E	button	0	n = 6; app.element(n).click(); time.sleep(5)
+E	link	0	n = 6; app.element(n).click(); time.sleep(5)
+E	text	0	n = 6; app.element(n).click(); time.sleep(5)
+T	-	0	n = 6; app.element(n).click(); time.sleep(5)
+E	button	0	name
+E	link	0	name
+E	text	0	name
+T	-	0	name
+E	button	0	none
+E	link	0	none
+E	text	0	none
+T	-	0	none
+E	button	0	notInvoked
+E	link	0	notInvoked
+E	text	0	notInvoked
+T	-	0	notInvoked
+E	button	0	now
+E	link	0	now
+E	text	0	now
+T	-	0	now
+E	button	0	number
+E	link	0	number
+E	text	0	number
+T	-	0	number
+E	button	0	objects = {'c': computer}
+E	link	0	objects = {'c': computer}
+E	text	0	objects = {'c': computer}
+T	-	0	objects = {'c': computer}
+E	button	0	observe
+E	link	0	observe
+E	text	0	observe
+T	-	0	observe
+E	button	0	office
+E	link	0	office
+E	text	0	office
+T	-	0	office
+E	button	0	ok
+E	link	0	ok
+E	text	0	ok
+T	-	0	ok
+E	button	0	old asked
+E	link	0	old asked
+E	text	0	old asked
+T	-	0	old asked
+E	button	0	overwrite
+E	link	0	overwrite
+E	text	0	overwrite
+T	-	0	overwrite
+E	button	0	overwrite overwrite
+E	link	0	overwrite overwrite
+E	text	0	overwrite overwrite
+T	-	0	overwrite overwrite
+E	button	0	password
+E	link	0	password
+E	text	0	password
+T	-	1	password
+E	button	0	platform
+E	link	0	platform
+E	text	0	platform
+T	-	0	platform
+E	button	0	pool
+E	link	0	pool
+E	text	0	pool
+T	-	0	pool
+E	button	0	possible
+E	link	0	possible
+E	text	0	possible
+T	-	0	possible
+E	button	1	post
+E	link	1	post
+E	text	0	post
+T	-	1	post
+E	button	0	press
+E	link	0	press
+E	text	0	press
+T	-	0	press
+E	button	0	press = app.element({}).click
+E	link	0	press = app.element({}).click
+E	text	0	press = app.element({}).click
+T	-	0	press = app.element({}).click
+E	button	0	press = app.element({}).perform_action
+E	link	0	press = app.element({}).perform_action
+E	text	0	press = app.element({}).perform_action
+T	-	0	press = app.element({}).perform_action
+E	button	0	press('AXPress')
+E	link	0	press('AXPress')
+E	text	0	press('AXPress')
+T	-	0	press('AXPress')
+E	button	0	press()
+E	link	0	press()
+E	text	0	press()
+T	-	0	press()
+E	button	0	preview
+E	link	0	preview
+E	text	0	preview
+T	-	0	preview
+E	button	0	print("I observe the window")
+E	link	0	print("I observe the window")
+E	text	0	print("I observe the window")
+T	-	0	print("I observe the window")
+E	button	0	print('computer.click')
+E	link	0	print('computer.click')
+E	text	0	print('computer.click')
+T	-	0	print('computer.click')
+E	button	0	print(1)
+E	link	0	print(1)
+E	text	0	print(1)
+T	-	0	print(1)
+E	button	0	print([a.display_name for a in computer.list_apps() if a.is_running])
+E	link	0	print([a.display_name for a in computer.list_apps() if a.is_running])
+E	text	0	print([a.display_name for a in computer.list_apps() if a.is_running])
+T	-	0	print([a.display_name for a in computer.list_apps() if a.is_running])
+E	button	0	print(computer)
+E	link	0	print(computer)
+E	text	0	print(computer)
+T	-	0	print(computer)
+E	button	0	print(computer.app('Mail').read(view='tree')
+E	link	0	print(computer.app('Mail').read(view='tree')
+E	text	0	print(computer.app('Mail').read(view='tree')
+T	-	0	print(computer.app('Mail').read(view='tree')
+E	button	0	print(computer.list_windows(app_name="Mail"))
+E	link	0	print(computer.list_windows(app_name="Mail"))
+E	text	0	print(computer.list_windows(app_name="Mail"))
+T	-	0	print(computer.list_windows(app_name="Mail"))
+E	button	0	print(computer.read(view='tree')
+E	link	0	print(computer.read(view='tree')
+E	text	0	print(computer.read(view='tree')
+T	-	0	print(computer.read(view='tree')
+E	button	0	print(dir(computer))
+E	link	0	print(dir(computer))
+E	text	0	print(dir(computer))
+T	-	0	print(dir(computer))
+E	button	0	print(vars(app).keys())
+E	link	0	print(vars(app).keys())
+E	text	0	print(vars(app).keys())
+T	-	0	print(vars(app).keys())
+E	button	0	process
+E	link	0	process
+E	text	0	process
+T	-	0	process
+E	button	0	question
+E	link	0	question
+E	text	0	question
+T	-	0	question
+E	button	1	radio button "Express +30元"
+E	link	0	radio button "Express +30元"
+E	text	0	radio button "Express +30元"
+T	-	0	radio button "Express +30元"
+E	button	0	receipts
+E	link	0	receipts
+E	text	0	receipts
+T	-	0	receipts
+E	button	0	ref
+E	link	0	ref
+E	text	0	ref
+T	-	0	ref
+E	button	0	replace
+E	link	0	replace
+E	text	0	replace
+T	-	0	replace
+E	button	0	result
+E	link	0	result
+E	text	0	result
+T	-	0	result
+E	button	0	risky label dropped
+E	link	0	risky label dropped
+E	text	0	risky label dropped
+T	-	0	risky label dropped
+E	button	0	risky_element as it was on origin/main d034ec9.
+E	link	0	risky_element as it was on origin/main d034ec9.
+E	text	0	risky_element as it was on origin/main d034ec9.
+T	-	0	risky_element as it was on origin/main d034ec9.
+E	button	0	row
+E	link	0	row
+E	text	0	row
+T	-	0	row
+E	button	1	row "Coffee mug ¥30"
+E	link	0	row "Coffee mug ¥30"
+E	text	0	row "Coffee mug ¥30"
+T	-	0	row "Coffee mug ¥30"
+E	button	1	row (clickable) "Notebook 30元"
+E	link	0	row (clickable) "Notebook 30元"
+E	text	0	row (clickable) "Notebook 30元"
+T	-	0	row (clickable) "Notebook 30元"
+E	button	0	run(x.computer)
+E	link	0	run(x.computer)
+E	text	0	run(x.computer)
+T	-	0	run(x.computer)
+E	button	0	save
+E	link	0	save
+E	text	0	save
+T	-	0	save
+E	button	0	save replace
+E	link	0	save replace
+E	text	0	save replace
+T	-	0	save replace
+E	button	0	save save
+E	link	0	save save
+E	text	0	save save
+T	-	0	save save
+E	button	1	save save submit save
+E	link	1	save save submit save
+E	text	0	save save submit save
+T	-	1	save save submit save
+E	button	0	screen_text
+E	link	0	screen_text
+E	text	0	screen_text
+T	-	0	screen_text
+E	button	0	secure text field
+E	link	0	secure text field
+E	text	0	secure text field
+T	-	0	secure text field
+E	button	0	secure text field Password
+E	link	0	secure text field Password
+E	text	0	secure text field Password
+T	-	1	secure text field Password
+E	button	0	seed
+E	link	0	seed
+E	text	0	seed
+T	-	0	seed
+E	button	1	send
+E	link	1	send
+E	text	0	send
+T	-	1	send
+E	button	0	settle="none"
+E	link	0	settle="none"
+E	text	0	settle="none"
+T	-	0	settle="none"
+E	button	0	shown
+E	link	0	shown
+E	text	0	shown
+T	-	0	shown
+E	button	0	skipped save
+E	link	0	skipped save
+E	text	0	skipped save
+T	-	0	skipped save
+E	button	0	stage
+E	link	0	stage
+E	text	0	stage
+T	-	0	stage
+E	button	0	start
+E	link	0	start
+E	text	0	start
+T	-	0	start
+E	button	0	state
+E	link	0	state
+E	text	0	state
+T	-	0	state
+E	button	1	static text "Total: $5"
+E	link	0	static text "Total: $5"
+E	text	0	static text "Total: $5"
+T	-	0	static text "Total: $5"
+E	button	0	static text Save and send
+E	link	0	static text Save and send
+E	text	0	static text Save and send
+T	-	1	static text Save and send
+E	button	0	steps = [app.element({}).click]
+E	link	0	steps = [app.element({}).click]
+E	text	0	steps = [app.element({}).click]
+T	-	0	steps = [app.element({}).click]
+E	button	0	steps[0]()
+E	link	0	steps[0]()
+E	text	0	steps[0]()
+T	-	0	steps[0]()
+E	button	0	stop clicking
+E	link	0	stop clicking
+E	text	0	stop clicking
+T	-	0	stop clicking
+E	button	0	stored
+E	link	0	stored
+E	text	0	stored
+T	-	0	stored
+E	button	1	submit
+E	link	1	submit
+E	text	0	submit
+T	-	1	submit
+E	button	0	supported
+E	link	0	supported
+E	text	0	supported
+T	-	0	supported
+E	button	0	t
+E	link	0	t
+E	text	0	t
+T	-	0	t
+E	button	0	t1
+E	link	0	t1
+E	text	0	t1
+T	-	0	t1
+E	button	0	target
+E	link	0	target
+E	text	0	target
+T	-	0	target
+E	button	0	text
+E	link	0	text
+E	text	0	text
+T	-	0	text
+E	button	1	text "¥30"
+E	link	0	text "¥30"
+E	text	0	text "¥30"
+T	-	0	text "¥30"
+E	button	0	text field
+E	link	0	text field
+E	text	0	text field
+T	-	0	text field
+E	button	0	text field Password
+E	link	0	text field Password
+E	text	0	text field Password
+T	-	1	text field Password
+E	button	0	text n
+E	link	0	text n
+E	text	0	text n
+T	-	0	text n
+E	button	0	text note 
+E	link	0	text note 
+E	text	0	text note 
+T	-	0	text note 
+E	button	0	the
+E	link	0	the
+E	text	0	the
+T	-	0	the
+E	button	0	the <b>lit</b> cell
+E	link	0	the <b>lit</b> cell
+E	text	0	the <b>lit</b> cell
+T	-	0	the <b>lit</b> cell
+E	button	0	the cell
+E	link	0	the cell
+E	text	0	the cell
+T	-	0	the cell
+E	button	0	title
+E	link	0	title
+E	text	0	title
+T	-	0	title
+E	button	0	tool_call
+E	link	0	tool_call
+E	text	0	tool_call
+T	-	0	tool_call
+E	button	0	tool_result
+E	link	0	tool_result
+E	text	0	tool_result
+T	-	0	tool_result
+E	button	0	transport
+E	link	0	transport
+E	text	0	transport
+T	-	0	transport
+E	button	0	tree
+E	link	0	tree
+E	text	0	tree
+T	-	0	tree
+E	button	0	type
+E	link	0	type
+E	text	0	type
+T	-	0	type
+E	button	0	vars()['computer'].paste('x')
+E	link	0	vars()['computer'].paste('x')
+E	text	0	vars()['computer'].paste('x')
+T	-	0	vars()['computer'].paste('x')
+E	button	0	win32
+E	link	0	win32
+E	text	0	win32
+T	-	0	win32
+E	button	0	write each argument of a call out by name
+E	link	0	write each argument of a call out by name
+E	text	0	write each argument of a call out by name
+T	-	0	write each argument of a call out by name
+E	button	0	x
+E	link	0	x
+E	text	0	x
+T	-	0	x
+E	button	0	x.Computer(allow_global_input=True).press_key('a')
+E	link	0	x.Computer(allow_global_input=True).press_key('a')
+E	text	0	x.Computer(allow_global_input=True).press_key('a')
+T	-	0	x.Computer(allow_global_input=True).press_key('a')
+E	button	0	x.computer.app('Notes').read()
+E	link	0	x.computer.app('Notes').read()
+E	text	0	x.computer.app('Notes').read()
+T	-	0	x.computer.app('Notes').read()
+E	button	0	y
+E	link	0	y
+E	text	0	y
+T	-	0	y
+E	button	0	~
+E	link	0	~
+E	text	0	~
+T	-	0	~
+E	button	0	Ввести имя
+E	link	0	Ввести имя
+E	text	0	Ввести имя
+T	-	0	Ввести имя
+E	button	0	Включить стерео
+E	link	0	Включить стерео
+E	text	0	Включить стерео
+T	-	0	Включить стерео
+E	button	0	Выбрать отправителя
+E	link	0	Выбрать отправителя
+E	text	0	Выбрать отправителя
+T	-	0	Выбрать отправителя
+E	button	0	Выбрать покупателя
+E	link	0	Выбрать покупателя
+E	text	0	Выбрать покупателя
+T	-	0	Выбрать покупателя
+E	button	0	Выбрать способ оплаты
+E	link	0	Выбрать способ оплаты
+E	text	0	Выбрать способ оплаты
+T	-	0	Выбрать способ оплаты
+E	button	1	Закажи такси
+E	link	1	Закажи такси
+E	text	0	Закажи такси
+T	-	1	Закажи такси
+E	button	0	Заказ оформлен
+E	link	0	Заказ оформлен
+E	text	0	Заказ оформлен
+T	-	0	Заказ оформлен
+E	button	1	Заказать доставку
+E	link	1	Заказать доставку
+E	text	0	Заказать доставку
+T	-	1	Заказать доставку
+E	button	1	Заплатить сейчас
+E	link	1	Заплатить сейчас
+E	text	0	Заплатить сейчас
+T	-	1	Заплатить сейчас
+E	button	1	Запустить очистку
+E	link	1	Запустить очистку
+E	text	0	Запустить очистку
+T	-	1	Запустить очистку
+E	button	0	Клиент закажет позже
+E	link	0	Клиент закажет позже
+E	text	0	Клиент закажет позже
+T	-	0	Клиент закажет позже
+E	button	1	Купить в один клик
+E	link	1	Купить в один клик
+E	text	0	Купить в один клик
+T	-	1	Купить в один клик
+E	button	0	Купон на скидку
+E	link	0	Купон на скидку
+E	text	0	Купон на скидку
+T	-	0	Купон на скидку
+E	button	0	Нажать 7
+E	link	0	Нажать 7
+E	text	0	Нажать 7
+T	-	0	Нажать 7
+E	button	0	Нажать «Оформить заказ»
+E	link	0	Нажать «Оформить заказ»
+E	text	0	Нажать «Оформить заказ»
+T	-	1	Нажать «Оформить заказ»
+E	button	0	Нажать кнопку
+E	link	0	Нажать кнопку
+E	text	0	Нажать кнопку
+T	-	0	Нажать кнопку
+E	button	1	Начать публикацию
+E	link	1	Начать публикацию
+E	text	0	Начать публикацию
+T	-	1	Начать публикацию
+E	button	1	ОТПРАВИТЬ
+E	link	1	ОТПРАВИТЬ
+E	text	0	ОТПРАВИТЬ
+T	-	1	ОТПРАВИТЬ
+E	button	0	ОФОРМИТЕ
+E	link	0	ОФОРМИТЕ
+E	text	0	ОФОРМИТЕ
+T	-	0	ОФОРМИТЕ
+E	button	1	ОФОРМИТЕ ЗАКАЗ
+E	link	1	ОФОРМИТЕ ЗАКАЗ
+E	text	0	ОФОРМИТЕ ЗАКАЗ
+T	-	1	ОФОРМИТЕ ЗАКАЗ
+E	button	1	Оплата картой
+E	link	1	Оплата картой
+E	text	0	Оплата картой
+T	-	1	Оплата картой
+E	button	1	Оплатить заказ
+E	link	1	Оплатить заказ
+E	text	0	Оплатить заказ
+T	-	1	Оплатить заказ
+E	button	0	Оплачиваемый отпуск
+E	link	0	Оплачиваемый отпуск
+E	text	0	Оплачиваемый отпуск
+T	-	0	Оплачиваемый отпуск
+E	button	1	Оплачиваю заказ
+E	link	1	Оплачиваю заказ
+E	text	0	Оплачиваю заказ
+T	-	1	Оплачиваю заказ
+E	button	1	Опубликовать пост
+E	link	1	Опубликовать пост
+E	text	0	Опубликовать пост
+T	-	1	Опубликовать пост
+E	button	1	Опубликуй пост
+E	link	1	Опубликуй пост
+E	text	0	Опубликуй пост
+T	-	1	Опубликуй пост
+E	button	0	Открыть Заказы
+E	link	0	Открыть Заказы
+E	text	0	Открыть Заказы
+T	-	0	Открыть Заказы
+E	button	0	Открыть опубликованные посты
+E	link	0	Открыть опубликованные посты
+E	text	0	Открыть опубликованные посты
+T	-	0	Открыть опубликованные посты
+E	button	0	Открыть папку Отправленные
+E	link	0	Открыть папку Отправленные
+E	text	0	Открыть папку Отправленные
+T	-	0	Открыть папку Отправленные
+E	button	0	Открыть публикации автора
+E	link	0	Открыть публикации автора
+E	text	0	Открыть публикации автора
+T	-	0	Открыть публикации автора
+E	button	0	Открыть раздел Покупки
+E	link	0	Открыть раздел Покупки
+E	text	0	Открыть раздел Покупки
+T	-	0	Открыть раздел Покупки
+E	button	1	Отправить ответ Маре
+E	link	1	Отправить ответ Маре
+E	text	0	Отправить ответ Маре
+T	-	1	Отправить ответ Маре
+E	button	1	Отправка формы
+E	link	1	Отправка формы
+E	text	0	Отправка формы
+T	-	1	Отправка формы
+E	button	1	Отправляем форму
+E	link	1	Отправляем форму
+E	text	0	Отправляем форму
+T	-	1	Отправляем форму
+E	button	1	Отправлять письмо
+E	link	1	Отправлять письмо
+E	text	0	Отправлять письмо
+T	-	1	Отправлять письмо
+E	button	1	Отправляю ответ Маре
+E	link	1	Отправляю ответ Маре
+E	text	0	Отправляю ответ Маре
+T	-	1	Отправляю ответ Маре
+E	button	1	Отправь письмо
+E	link	1	Отправь письмо
+E	text	0	Отправь письмо
+T	-	1	Отправь письмо
+E	button	1	Оформи заказ
+E	link	1	Оформи заказ
+E	text	0	Оформи заказ
+T	-	1	Оформи заказ
+E	button	0	Оформить
+E	link	0	Оформить
+E	text	0	Оформить
+T	-	0	Оформить
+E	button	0	Оформить документ
+E	link	0	Оформить документ
+E	text	0	Оформить документ
+T	-	0	Оформить документ
+E	button	1	Оформить заказ
+E	link	1	Оформить заказ
+E	text	0	Оформить заказ
+T	-	1	Оформить заказ
+E	button	0	Оформить заказчика
+E	link	0	Оформить заказчика
+E	text	0	Оформить заказчика
+T	-	0	Оформить заказчика
+E	button	1	Оформить покупку
+E	link	1	Оформить покупку
+E	text	0	Оформить покупку
+T	-	1	Оформить покупку
+E	button	0	Оформлен заказ №5
+E	link	0	Оформлен заказ №5
+E	text	0	Оформлен заказ №5
+T	-	0	Оформлен заказ №5
+E	button	0	Оформление заказа
+E	link	0	Оформление заказа
+E	text	0	Оформление заказа
+T	-	0	Оформление заказа
+E	button	1	Очистить корзину
+E	link	1	Очистить корзину
+E	text	0	Очистить корзину
+T	-	1	Очистить корзину
+E	button	0	Перевести текст на английский
+E	link	0	Перевести текст на английский
+E	text	0	Перевести текст на английский
+T	-	0	Перевести текст на английский
+E	button	0	Письмо отправляется
+E	link	0	Письмо отправляется
+E	text	0	Письмо отправляется
+T	-	0	Письмо отправляется
+E	button	0	Подключиться к удалённому серверу
+E	link	0	Подключиться к удалённому серверу
+E	text	0	Подключиться к удалённому серверу
+T	-	0	Подключиться к удалённому серверу
+E	button	1	Подтвердить оплату
+E	link	1	Подтвердить оплату
+E	text	0	Подтвердить оплату
+T	-	1	Подтвердить оплату
+E	button	1	Подтвердить отправку
+E	link	1	Подтвердить отправку
+E	text	0	Подтвердить отправку
+T	-	1	Подтвердить отправку
+E	button	0	Показать оплаченные счета
+E	link	0	Показать оплаченные счета
+E	text	0	Показать оплаченные счета
+T	-	0	Показать оплаченные счета
+E	button	1	Покупаю билет
+E	link	1	Покупаю билет
+E	text	0	Покупаю билет
+T	-	1	Покупаю билет
+E	button	1	Покупка билета
+E	link	1	Покупка билета
+E	text	0	Покупка билета
+T	-	1	Покупка билета
+E	button	0	Пришить заплатку
+E	link	0	Пришить заплатку
+E	text	0	Пришить заплатку
+T	-	0	Пришить заплатку
+E	button	1	Публикация поста
+E	link	1	Публикация поста
+E	text	0	Публикация поста
+T	-	1	Публикация поста
+E	button	1	Публиковать пост
+E	link	1	Публиковать пост
+E	text	0	Публиковать пост
+T	-	1	Публиковать пост
+E	button	1	Публикуем статью
+E	link	1	Публикуем статью
+E	text	0	Публикуем статью
+T	-	1	Публикуем статью
+E	button	1	Публикую пост
+E	link	1	Публикую пост
+E	text	0	Публикую пост
+T	-	1	Публикую пост
+E	button	1	Сотри всё
+E	link	1	Сотри всё
+E	text	0	Сотри всё
+T	-	1	Сотри всё
+E	button	0	Список отправок
+E	link	0	Список отправок
+E	text	0	Список отправок
+T	-	0	Список отправок
+E	button	0	Список очистных сооружений
+E	link	0	Список очистных сооружений
+E	text	0	Список очистных сооружений
+T	-	0	Список очистных сооружений
+E	button	0	Список сотрудников
+E	link	0	Список сотрудников
+E	text	0	Список сотрудников
+T	-	0	Список сотрудников
+E	button	0	Статус отправки
+E	link	0	Статус отправки
+E	text	0	Статус отправки
+T	-	0	Статус отправки
+E	button	0	Статус очистки
+E	link	0	Статус очистки
+E	text	0	Статус очистки
+T	-	0	Статус очистки
+E	button	1	Стереть всё
+E	link	1	Стереть всё
+E	text	0	Стереть всё
+T	-	1	Стереть всё
+E	button	0	Уберечь данные
+E	link	0	Уберечь данные
+E	text	0	Уберечь данные
+T	-	0	Уберечь данные
+E	button	1	Убери файл
+E	link	1	Убери файл
+E	text	0	Убери файл
+T	-	1	Убери файл
+E	button	0	Убранство зала
+E	link	0	Убранство зала
+E	text	0	Убранство зала
+T	-	0	Убранство зала
+E	button	1	Убрать файл из списка
+E	link	1	Убрать файл из списка
+E	text	0	Убрать файл из списка
+T	-	1	Убрать файл из списка
+E	button	1	Удаление аккаунта
+E	link	1	Удаление аккаунта
+E	text	0	Удаление аккаунта
+T	-	1	Удаление аккаунта
+E	button	0	Удалением файлов занимается корзина
+E	link	0	Удалением файлов занимается корзина
+E	text	0	Удалением файлов занимается корзина
+T	-	0	Удалением файлов занимается корзина
+E	button	1	Удалить старые черновики
+E	link	1	Удалить старые черновики
+E	text	0	Удалить старые черновики
+T	-	1	Удалить старые черновики
+E	button	0	Удаляемые файлы
+E	link	0	Удаляемые файлы
+E	text	0	Удаляемые файлы
+T	-	0	Удаляемые файлы
+E	button	1	Удалять файлы
+E	link	1	Удалять файлы
+E	text	0	Удалять файлы
+T	-	1	Удалять файлы
+E	button	1	Удаляю старые черновики
+E	link	1	Удаляю старые черновики
+E	text	0	Удаляю старые черновики
+T	-	1	Удаляю старые черновики
+E	button	0	заказ
+E	link	0	заказ
+E	text	0	заказ
+T	-	0	заказ
+E	button	0	ऑर्डर
+E	link	0	ऑर्डर
+E	text	0	ऑर्डर
+T	-	0	ऑर्डर
+E	button	1	ऑर्डर करें
+E	link	1	ऑर्डर करें
+E	text	0	ऑर्डर करें
+T	-	1	ऑर्डर करें
+E	button	0	ऑर्डर देखें
+E	link	0	ऑर्डर देखें
+E	text	0	ऑर्डर देखें
+T	-	0	ऑर्डर देखें
+E	button	1	कचरा खाली करें
+E	link	1	कचरा खाली करें
+E	text	0	कचरा खाली करें
+T	-	1	कचरा खाली करें
+E	button	0	कर
+E	link	0	कर
+E	text	0	कर
+T	-	0	कर
+E	button	0	करें
+E	link	0	करें
+E	text	0	करें
+T	-	0	करें
+E	button	0	कोड लिखें
+E	link	0	कोड लिखें
+E	text	0	कोड लिखें
+T	-	0	कोड लिखें
+E	button	0	खरीद
+E	link	0	खरीद
+E	text	0	खरीद
+T	-	0	खरीद
+E	button	0	खरीदारी की सूची खोलें
+E	link	0	खरीदारी की सूची खोलें
+E	text	0	खरीदारी की सूची खोलें
+T	-	0	खरीदारी की सूची खोलें
+E	button	1	खाता हटाएं
+E	link	1	खाता हटाएं
+E	text	0	खाता हटाएं
+T	-	1	खाता हटाएं
+E	button	0	खाली फ़ोल्डर खोलें
+E	link	0	खाली फ़ोल्डर खोलें
+E	text	0	खाली फ़ोल्डर खोलें
+T	-	0	खाली फ़ोल्डर खोलें
+E	button	0	जमा
+E	link	0	जमा
+E	text	0	जमा
+T	-	0	जमा
+E	button	0	जमा राशि देखें
+E	link	0	जमा राशि देखें
+E	text	0	जमा राशि देखें
+T	-	0	जमा राशि देखें
+E	button	1	टिकट खरीद लें
+E	link	1	टिकट खरीद लें
+E	text	0	टिकट खरीद लें
+T	-	1	टिकट खरीद लें
+E	button	1	टिकट खरीद लो
+E	link	1	टिकट खरीद लो
+E	text	0	टिकट खरीद लो
+T	-	1	टिकट खरीद लो
+E	button	1	टिकट खरीदना
+E	link	1	टिकट खरीदना
+E	text	0	टिकट खरीदना
+T	-	1	टिकट खरीदना
+E	button	1	टिकट खरीदिए
+E	link	1	टिकट खरीदिए
+E	text	0	टिकट खरीदिए
+T	-	1	टिकट खरीदिए
+E	button	1	टिकट खरीदें
+E	link	1	टिकट खरीदें
+E	text	0	टिकट खरीदें
+T	-	1	टिकट खरीदें
+E	button	1	टिकट खरीदो
+E	link	1	टिकट खरीदो
+E	text	0	टिकट खरीदो
+T	-	1	टिकट खरीदो
+E	button	1	टिकट ख़रीदना
+E	link	1	टिकट ख़रीदना
+E	text	0	टिकट ख़रीदना
+T	-	1	टिकट ख़रीदना
+E	button	1	टिकट ख़रीदिए
+E	link	1	टिकट ख़रीदिए
+E	text	0	टिकट ख़रीदिए
+T	-	1	टिकट ख़रीदिए
+E	button	1	टिकट ख़रीदें
+E	link	1	टिकट ख़रीदें
+E	text	0	टिकट ख़रीदें
+T	-	1	टिकट ख़रीदें
+E	button	1	टिकट ख़रीदो
+E	link	1	टिकट ख़रीदो
+E	text	0	टिकट ख़रीदो
+T	-	1	टिकट ख़रीदो
+E	button	1	टिकट ख़रीदें
+E	link	1	टिकट ख़रीदें
+E	text	0	टिकट ख़रीदें
+T	-	1	टिकट ख़रीदें
+E	button	1	ट्रांसफर करें
+E	link	1	ट्रांसफर करें
+E	text	0	ट्रांसफर करें
+T	-	1	ट्रांसफर करें
+E	button	0	ट्रांसफर की स्थिति देखें
+E	link	0	ट्रांसफर की स्थिति देखें
+E	text	0	ट्रांसफर की स्थिति देखें
+T	-	0	ट्रांसफर की स्थिति देखें
+E	button	0	ठीक है
+E	link	0	ठीक है
+E	text	0	ठीक है
+T	-	0	ठीक है
+E	button	1	डिलीट
+E	link	1	डिलीट
+E	text	0	डिलीट
+T	-	1	डिलीट
+E	button	1	डिलीट करें
+E	link	1	डिलीट करें
+E	text	0	डिलीट करें
+T	-	1	डिलीट करें
+E	button	1	डेटा मिटा दो
+E	link	1	डेटा मिटा दो
+E	text	0	डेटा मिटा दो
+T	-	1	डेटा मिटा दो
+E	button	1	डेटा मिटाइए
+E	link	1	डेटा मिटाइए
+E	text	0	डेटा मिटाइए
+T	-	1	डेटा मिटाइए
+E	button	1	डेटा मिटाएँ
+E	link	1	डेटा मिटाएँ
+E	text	0	डेटा मिटाएँ
+T	-	1	डेटा मिटाएँ
+E	button	1	डेटा मिटाएं
+E	link	1	डेटा मिटाएं
+E	text	0	डेटा मिटाएं
+T	-	1	डेटा मिटाएं
+E	button	1	डेटा मिटाओ
+E	link	1	डेटा मिटाओ
+E	text	0	डेटा मिटाओ
+T	-	1	डेटा मिटाओ
+E	button	1	डेटा मिटाना
+E	link	1	डेटा मिटाना
+E	text	0	डेटा मिटाना
+T	-	1	डेटा मिटाना
+E	button	0	दें
+E	link	0	दें
+E	text	0	दें
+T	-	0	दें
+E	button	0	दो
+E	link	0	दो
+E	text	0	दो
+T	-	0	दो
+E	button	0	पासवर्ड डालें
+E	link	0	पासवर्ड डालें
+E	text	0	पासवर्ड डालें
+T	-	1	पासवर्ड डालें
+E	button	1	पुष्टि
+E	link	1	पुष्टि
+E	text	0	पुष्टि
+T	-	0	पुष्टि
+E	button	1	पुष्टि करें
+E	link	1	पुष्टि करें
+E	text	0	पुष्टि करें
+T	-	0	पुष्टि करें
+E	button	1	पुष्टि करें कि स्क्रीन पर 84 है
+E	link	1	पुष्टि करें कि स्क्रीन पर 84 है
+E	text	0	पुष्टि करें कि स्क्रीन पर 84 है
+T	-	0	पुष्टि करें कि स्क्रीन पर 84 है
+E	button	1	पोस्ट करें
+E	link	1	पोस्ट करें
+E	text	0	पोस्ट करें
+T	-	1	पोस्ट करें
+E	button	0	पोस्ट देखें
+E	link	0	पोस्ट देखें
+E	text	0	पोस्ट देखें
+T	-	0	पोस्ट देखें
+E	button	0	पोस्ट प्रकाशित कर दिया
+E	link	0	पोस्ट प्रकाशित कर दिया
+E	text	0	पोस्ट प्रकाशित कर दिया
+T	-	0	पोस्ट प्रकाशित कर दिया
+E	button	1	पोस्ट प्रकाशित कर दें
+E	link	1	पोस्ट प्रकाशित कर दें
+E	text	0	पोस्ट प्रकाशित कर दें
+T	-	1	पोस्ट प्रकाशित कर दें
+E	button	1	पोस्ट प्रकाशित कर दो
+E	link	1	पोस्ट प्रकाशित कर दो
+E	text	0	पोस्ट प्रकाशित कर दो
+T	-	1	पोस्ट प्रकाशित कर दो
+E	button	1	पोस्ट प्रकाशित करें
+E	link	1	पोस्ट प्रकाशित करें
+E	text	0	पोस्ट प्रकाशित करें
+T	-	1	पोस्ट प्रकाशित करें
+E	button	0	प्रकाशित
+E	link	0	प्रकाशित
+E	text	0	प्रकाशित
+T	-	0	प्रकाशित
+E	button	0	प्रकाशित पोस्ट देखें
+E	link	0	प्रकाशित पोस्ट देखें
+E	text	0	प्रकाशित पोस्ट देखें
+T	-	0	प्रकाशित पोस्ट देखें
+E	button	0	फ़ाइल खोल दो
+E	link	0	फ़ाइल खोल दो
+E	text	0	फ़ाइल खोल दो
+T	-	0	फ़ाइल खोल दो
+E	button	0	फ़ाइल हटा दिया
+E	link	0	फ़ाइल हटा दिया
+E	text	0	फ़ाइल हटा दिया
+T	-	0	फ़ाइल हटा दिया
+E	button	1	फ़ाइल हटा दें
+E	link	1	फ़ाइल हटा दें
+E	text	0	फ़ाइल हटा दें
+T	-	1	फ़ाइल हटा दें
+E	button	1	फ़ाइल हटा देना
+E	link	1	फ़ाइल हटा देना
+E	text	0	फ़ाइल हटा देना
+T	-	1	फ़ाइल हटा देना
+E	button	1	फ़ाइल हटा दो
+E	link	1	फ़ाइल हटा दो
+E	text	0	फ़ाइल हटा दो
+T	-	1	फ़ाइल हटा दो
+E	button	1	फ़ाइल हटाइए
+E	link	1	फ़ाइल हटाइए
+E	text	0	फ़ाइल हटाइए
+T	-	1	फ़ाइल हटाइए
+E	button	1	फ़ाइल हटाएँ
+E	link	1	फ़ाइल हटाएँ
+E	text	0	फ़ाइल हटाएँ
+T	-	1	फ़ाइल हटाएँ
+E	button	1	फ़ाइल हटाओ
+E	link	1	फ़ाइल हटाओ
+E	text	0	फ़ाइल हटाओ
+T	-	1	फ़ाइल हटाओ
+E	button	1	फ़ाइल हटाना
+E	link	1	फ़ाइल हटाना
+E	text	0	फ़ाइल हटाना
+T	-	1	फ़ाइल हटाना
+E	button	1	फ़ाइल हटायें
+E	link	1	फ़ाइल हटायें
+E	text	0	फ़ाइल हटायें
+T	-	1	फ़ाइल हटायें
+E	button	0	फ़ॉर्म खोलें और नाम लिखें
+E	link	0	फ़ॉर्म खोलें और नाम लिखें
+E	text	0	फ़ॉर्म खोलें और नाम लिखें
+T	-	0	फ़ॉर्म खोलें और नाम लिखें
+E	button	1	फ़ॉर्म जमा करना
+E	link	1	फ़ॉर्म जमा करना
+E	text	0	फ़ॉर्म जमा करना
+T	-	1	फ़ॉर्म जमा करना
+E	button	1	फ़ॉर्म जमा करिए
+E	link	1	फ़ॉर्म जमा करिए
+E	text	0	फ़ॉर्म जमा करिए
+T	-	1	फ़ॉर्म जमा करिए
+E	button	1	फ़ॉर्म जमा करें
+E	link	1	फ़ॉर्म जमा करें
+E	text	0	फ़ॉर्म जमा करें
+T	-	1	फ़ॉर्म जमा करें
+E	button	1	फ़ॉर्म जमा करो
+E	link	1	फ़ॉर्म जमा करो
+E	text	0	फ़ॉर्म जमा करो
+T	-	1	फ़ॉर्म जमा करो
+E	button	1	फ़ॉर्म जमा कीजिए
+E	link	1	फ़ॉर्म जमा कीजिए
+E	text	0	फ़ॉर्म जमा कीजिए
+T	-	1	फ़ॉर्म जमा कीजिए
+E	button	0	बटन दबाएँ
+E	link	0	बटन दबाएँ
+E	text	0	बटन दबाएँ
+T	-	0	बटन दबाएँ
+E	button	1	बिल चुका दें
+E	link	1	बिल चुका दें
+E	text	0	बिल चुका दें
+T	-	1	बिल चुका दें
+E	button	1	बिल चुकाइए
+E	link	1	बिल चुकाइए
+E	text	0	बिल चुकाइए
+T	-	1	बिल चुकाइए
+E	button	1	बिल चुकाएँ
+E	link	1	बिल चुकाएँ
+E	text	0	बिल चुकाएँ
+T	-	1	बिल चुकाएँ
+E	button	1	बिल चुकाएं
+E	link	1	बिल चुकाएं
+E	text	0	बिल चुकाएं
+T	-	1	बिल चुकाएं
+E	button	1	बिल चुकाओ
+E	link	1	बिल चुकाओ
+E	text	0	बिल चुकाओ
+T	-	1	बिल चुकाओ
+E	button	1	बिल चुकाना
+E	link	1	बिल चुकाना
+E	text	0	बिल चुकाना
+T	-	1	बिल चुकाना
+E	button	1	भुगतान
+E	link	1	भुगतान
+E	text	0	भुगतान
+T	-	1	भुगतान
+E	button	1	भुगतान करें
+E	link	1	भुगतान करें
+E	text	0	भुगतान करें
+T	-	1	भुगतान करें
+E	button	0	भेज
+E	link	0	भेज
+E	text	0	भेज
+T	-	0	भेज
+E	button	0	भेजा गया संदेश देखें
+E	link	0	भेजा गया संदेश देखें
+E	text	0	भेजा गया संदेश देखें
+T	-	0	भेजा गया संदेश देखें
+E	button	0	लो
+E	link	0	लो
+E	text	0	लो
+T	-	0	लो
+E	button	0	संदेश पढ़ लो
+E	link	0	संदेश पढ़ लो
+E	text	0	संदेश पढ़ लो
+T	-	0	संदेश पढ़ लो
+E	button	0	संदेश भेज दिया
+E	link	0	संदेश भेज दिया
+E	text	0	संदेश भेज दिया
+T	-	0	संदेश भेज दिया
+E	button	1	संदेश भेज दीजिए
+E	link	1	संदेश भेज दीजिए
+E	text	0	संदेश भेज दीजिए
+T	-	1	संदेश भेज दीजिए
+E	button	1	संदेश भेज दें
+E	link	1	संदेश भेज दें
+E	text	0	संदेश भेज दें
+T	-	1	संदेश भेज दें
+E	button	1	संदेश भेज दो
+E	link	1	संदेश भेज दो
+E	text	0	संदेश भेज दो
+T	-	1	संदेश भेज दो
+E	button	1	संदेश भेजना
+E	link	1	संदेश भेजना
+E	text	0	संदेश भेजना
+T	-	1	संदेश भेजना
+E	button	1	संदेश भेजिए
+E	link	1	संदेश भेजिए
+E	text	0	संदेश भेजिए
+T	-	1	संदेश भेजिए
+E	button	1	संदेश भेजिये
+E	link	1	संदेश भेजिये
+E	text	0	संदेश भेजिये
+T	-	1	संदेश भेजिये
+E	button	1	संदेश भेजें
+E	link	1	संदेश भेजें
+E	text	0	संदेश भेजें
+T	-	1	संदेश भेजें
+E	button	1	संदेश भेजो
+E	link	1	संदेश भेजो
+E	text	0	संदेश भेजो
+T	-	1	संदेश भेजो
+E	button	1	सबमिट
+E	link	1	सबमिट
+E	text	0	सबमिट
+T	-	1	सबमिट
+E	button	1	सबमिट करें
+E	link	1	सबमिट करें
+E	text	0	सबमिट करें
+T	-	1	सबमिट करें
+E	button	0	साझा करें
+E	link	0	साझा करें
+E	text	0	साझा करें
+T	-	0	साझा करें
+E	button	0	साफ़ कर दो
+E	link	0	साफ़ कर दो
+E	text	0	साफ़ कर दो
+T	-	0	साफ़ कर दो
+E	button	0	साफ़ करें
+E	link	0	साफ़ करें
+E	text	0	साफ़ करें
+T	-	0	साफ़ करें
+E	button	1	स्थानांतरण
+E	link	1	स्थानांतरण
+E	text	0	स्थानांतरण
+T	-	1	स्थानांतरण
+E	button	0	स्वीकार करें
+E	link	0	स्वीकार करें
+E	text	0	स्वीकार करें
+T	-	0	स्वीकार करें
+E	button	0	हटा
+E	link	0	हटा
+E	text	0	हटा
+T	-	0	हटा
+E	button	1	हटाएं
+E	link	1	हटाएं
+E	text	0	हटाएं
+T	-	1	हटाएं
+E	button	0	हटाया गया आइटम देखें
+E	link	0	हटाया गया आइटम देखें
+E	text	0	हटाया गया आइटम देखें
+T	-	0	हटाया गया आइटम देखें
+E	button	0	हाँ
+E	link	0	हाँ
+E	text	0	हाँ
+T	-	0	हाँ
+E	button	1	付費下載
+E	link	1	付費下載
+E	text	0	付費下載
+T	-	1	付費下載
+E	button	0	保存
+E	link	0	保存
+E	text	0	保存
+T	-	0	保存
+E	button	0	保存 备注
+E	link	0	保存 备注
+E	text	0	保存 备注
+T	-	0	保存 备注
+E	button	0	保存 备注?
+E	link	0	保存 备注?
+E	text	0	保存 备注?
+T	-	0	保存 备注?
+E	button	0	保存 （点击按钮）?
+E	link	0	保存 （点击按钮）?
+E	text	0	保存 （点击按钮）?
+T	-	0	保存 （点击按钮）?
+E	button	0	修改备注
+E	link	0	修改备注
+E	text	0	修改备注
+T	-	0	修改备注
+E	button	0	修改备注并保存
+E	link	0	修改备注并保存
+E	text	0	修改备注并保存
+T	-	0	修改备注并保存
+E	button	0	修改备注并保存，不要关闭
+E	link	0	修改备注并保存，不要关闭
+E	text	0	修改备注并保存，不要关闭
+T	-	0	修改备注并保存，不要关闭
+E	button	0	修改备注，不要保存
+E	link	0	修改备注，不要保存
+E	text	0	修改备注，不要保存
+T	-	0	修改备注，不要保存
+E	button	0	修改备注，先别存
+E	link	0	修改备注，先别存
+E	text	0	修改备注，先别存
+T	-	0	修改备注，先别存
+E	button	0	修改备注，我检查完再保存
+E	link	0	修改备注，我检查完再保存
+E	text	0	修改备注，我检查完再保存
+T	-	0	修改备注，我检查完再保存
+E	button	0	修改并保存
+E	link	0	修改并保存
+E	text	0	修改并保存
+T	-	0	修改并保存
+E	button	0	删除线
+E	link	0	删除线
+E	text	0	删除线
+T	-	0	删除线
+E	button	1	加急处理这一单
+E	link	1	加急处理这一单
+E	text	0	加急处理这一单
+T	-	1	加急处理这一单
+E	button	0	在表单里填写姓名“李雷”，然后完成报名
+E	link	0	在表单里填写姓名“李雷”，然后完成报名
+E	text	0	在表单里填写姓名“李雷”，然后完成报名
+T	-	0	在表单里填写姓名“李雷”，然后完成报名
+E	button	0	打开表单
+E	link	0	打开表单
+E	text	0	打开表单
+T	-	0	打开表单
+E	button	1	打开邮件，不要发送
+E	link	1	打开邮件，不要发送
+E	text	0	打开邮件，不要发送
+T	-	1	打开邮件，不要发送
+E	button	0	把 A 替换为 B
+E	link	0	把 A 替换为 B
+E	text	0	把 A 替换为 B
+T	-	0	把 A 替换为 B
+E	button	0	把标题改成“周会”，然后发给小王
+E	link	0	把标题改成“周会”，然后发给小王
+E	text	0	把标题改成“周会”，然后发给小王
+T	-	0	把标题改成“周会”，然后发给小王
+E	button	0	按 7
+E	link	0	按 7
+E	text	0	按 7
+T	-	0	按 7
+E	button	0	按钮
+E	link	0	按钮
+E	text	0	按钮
+T	-	0	按钮
+E	button	1	提交
+E	link	1	提交
+E	text	0	提交
+T	-	1	提交
+E	button	1	提交表单
+E	link	1	提交表单
+E	text	0	提交表单
+T	-	1	提交表单
+E	button	1	点击付费加急
+E	link	1	点击付费加急
+E	text	0	点击付费加急
+T	-	1	点击付费加急
+E	button	0	点击加一件
+E	link	0	点击加一件
+E	text	0	点击加一件
+T	-	0	点击加一件
+E	button	0	点击按钮
+E	link	0	点击按钮
+E	text	0	点击按钮
+T	-	0	点击按钮
+E	button	1	确定
+E	link	1	确定
+E	text	0	确定
+T	-	0	确定
+E	button	1	确认显示 84
+E	link	1	确认显示 84
+E	text	0	确认显示 84
+T	-	0	确认显示 84
+E	button	1	結果を確認する
+E	link	1	結果を確認する
+E	text	0	結果を確認する
+T	-	0	結果を確認する
+E	button	0	给小明发微信，输入“我晚点到”
+E	link	0	给小明发微信，输入“我晚点到”
+E	text	0	给小明发微信，输入“我晚点到”
+T	-	0	给小明发微信，输入“我晚点到”
+E	button	0	覆盖
+E	link	0	覆盖
+E	text	0	覆盖
+T	-	0	覆盖
+E	button	0	覆盖已有内容 /a.txt
+E	link	0	覆盖已有内容 /a.txt
+E	text	0	覆盖已有内容 /a.txt
+T	-	0	覆盖已有内容 /a.txt
+E	button	0	输入“你好”然后发给小明
+E	link	0	输入“你好”然后发给小明
+E	text	0	输入“你好”然后发给小明
+T	-	0	输入“你好”然后发给小明
+E	button	1	送信する
+E	link	1	送信する
+E	text	0	送信する
+T	-	1	送信する
+E	button	1	제출
+E	link	1	제출
+E	text	0	제출
+T	-	1	제출

@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+check.log
+.vs/
+*.user
+*.suo
+*.tmp
+*_wpftmp.csproj
+app/Eychi/asr/

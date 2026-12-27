@@ -1,0 +1,363 @@
+diff --git a/app/Eychi/App.xaml.cs b/app/Eychi/App.xaml.cs
+index f7989be..def05b0 100644
+--- a/app/Eychi/App.xaml.cs
++++ b/app/Eychi/App.xaml.cs
+@@ -44,6 +44,8 @@ public partial class App : Application
+         LocalAsr.Script = Settings.VoiceScript;
+         Autonomy.Level = Autonomy.Normalize(Settings.AutonomyLevel);
+         PointerMotion.Speed = Settings.FastPointer ? 3.0 : 2.0;
++        DocReader.OcrImage = FileOcr.ReadImageAsync;
++        DocReader.OcrPdf = FileOcr.ReadPdfAsync;
+         _main = new MainWindow();
+ 
+         _tray = new Tray(
+diff --git a/app/Eychi/Core/DocReader.cs b/app/Eychi/Core/DocReader.cs
+index 1879cc0..ac518c9 100644
+--- a/app/Eychi/Core/DocReader.cs
++++ b/app/Eychi/Core/DocReader.cs
+@@ -4,37 +4,131 @@ using System.Text.RegularExpressions;
+ using System.Xml;
+ namespace Eychi.Services;
+ 
+-/// <summary>Turns a file into plain text the AI can read: text files, Word, Excel, PowerPoint and PDF.</summary>
++/// <summary>Turns a file into plain text the AI can read: text files, Word, Excel, PowerPoint, PDF (with OCR fallback for scans), and photos (OCR).</summary>
+ public static class DocReader
+ {
+     private static readonly string[] TextExt = [".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".log", ".srt", ".yaml", ".yml", ".ini", ".rtf", ".py", ".cs", ".js", ".css", ".sql", ".tex"];
++    public static readonly string[] ImageExt = [".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff", ".webp"];
++
++    /// <summary>Windows OCR hooks (plugged in by App.xaml.cs; null on non-Windows tests unless faked).</summary>
++    public static Func<string, int, CancellationToken, Task<string>>? OcrPdf { get; set; }
++    public static Func<string, CancellationToken, Task<string>>? OcrImage { get; set; }
++
++    public static async Task<string> ReadAsync(string path, int maxChars, int maxPages = 60, CancellationToken ct = default)
++    {
++        var ext = Path.GetExtension(path).ToLowerInvariant();
++        if (ImageExt.Contains(ext))
++        {
++            if (OcrImage == null) throw new ToolException($"Reading text from {ext} images requires Windows on-device OCR (not available here).");
++            string raw;
++            try { raw = await OcrImage(path, ct); }
++            catch (IOException e) { throw FriendlyIo(e); }
++            catch (UnauthorizedAccessException) { throw new ToolException("Permission denied: Eychi is not allowed to open this image."); }
++            if (string.IsNullOrWhiteSpace(raw)) throw new ToolException("No readable text was found in this image.");
++            return Arg.Cut(FlagUnclearLines(ScreenText.Mask(raw.Trim())), maxChars);
++        }
++        if (ext == ".pdf")
++        {
++            string text; int pages; bool unreadable;
++            try { text = PdfText.Extract(path, maxPages, out pages, out unreadable); }
++            catch (IOException e) { throw FriendlyIo(e); }
++            catch (UnauthorizedAccessException) { throw new ToolException("Permission denied: Eychi is not allowed to open this PDF."); }
++            if (Regex.Replace(text, @"--- Page \d+ ---|\s", "").Length < 20)
++            {
++                if (OcrPdf == null)
++                    throw new ToolException($"This PDF ({pages} pages) has no readable text. It looks like a scan; OCR is available on Windows only.");
++                string ocr;
++                try { ocr = await OcrPdf(path, Math.Min(maxPages, 20), ct); }
++                catch (IOException e) { throw FriendlyIo(e); }
++                catch (UnauthorizedAccessException) { throw new ToolException("Permission denied: Eychi is not allowed to open this PDF."); }
++                if (string.IsNullOrWhiteSpace(Regex.Replace(ocr, @"--- Page \d+ \(OCR\) ---|\s", "")))
++                    throw new ToolException($"This PDF ({pages} pages) looks like a scan and Windows OCR found no readable text. Ask the user for a clearer copy or a text version.");
++                return Arg.Cut(FlagUnclearLines(ScreenText.Mask(ocr.Trim())), maxChars);
++            }
++            if (unreadable) text += "\n[Note: some text in this PDF uses fonts Eychi cannot decode, so parts may be missing.]";
++            return Arg.Cut(text.Trim(), maxChars);
++        }
++        return await Task.Run(() => Read(path, maxChars, maxPages), ct);
++    }
+ 
+     public static string Read(string path, int maxChars, int maxPages = 60)
+     {
+         var ext = Path.GetExtension(path).ToLowerInvariant();
+         string text;
+-        switch (ext)
++        try
+         {
+-            case ".docx": text = Docx_(path); break;
+-            case ".xlsx": text = Xlsx_(path); break;
+-            case ".pptx": text = Pptx_(path); break;
+-            case ".pdf":
+-                text = PdfText.Extract(path, maxPages, out var pages, out var unreadable);
+-                if (Regex.Replace(text, @"--- Page \d+ ---|\s", "").Length < 20)
+-                    throw new ToolException($"This PDF ({pages} pages) has no readable text. It is probably a scan (pictures of pages). Eychi cannot read scanned PDFs yet; ask the user for a text version.");
+-                if (unreadable) text += "\n[Note: some text in this PDF uses fonts Eychi cannot decode, so parts may be missing.]";
+-                break;
+-            case ".doc" or ".xls" or ".ppt":
+-                throw new ToolException($"Old {ext} files cannot be read. Ask the user to save it as {ext}x (Word/Excel/PowerPoint: File → Save As) or read it another way.");
+-            default:
+-                if (ext.Length > 0 && !TextExt.Contains(ext)) throw new ToolException($"Eychi cannot read {ext} files.");
+-                text = ReadText(path);
+-                if (ext is ".html" or ".htm") text = WebTools.HtmlToText(text);
+-                break;
++            switch (ext)
++            {
++                case ".docx": text = Docx_(path); break;
++                case ".xlsx": text = Xlsx_(path); break;
++                case ".pptx": text = Pptx_(path); break;
++                case ".pdf":
++                    text = PdfText.Extract(path, maxPages, out var pages, out var unreadable);
++                    if (Regex.Replace(text, @"--- Page \d+ ---|\s", "").Length < 20)
++                        throw new ToolException($"This PDF ({pages} pages) has no readable text. It is probably a scan (pictures of pages). Ask the user for a text version or open it via read_file OCR on Windows.");
++                    if (unreadable) text += "\n[Note: some text in this PDF uses fonts Eychi cannot decode, so parts may be missing.]";
++                    break;
++                case ".doc" or ".xls" or ".ppt":
++                    throw new ToolException($"Old {ext} files cannot be read directly. Ask the user to save it as {ext}x (Word/Excel/PowerPoint: File → Save As).");
++                default:
++                    if (ImageExt.Contains(ext)) throw new ToolException($"Reading text from {ext} images requires Windows OCR (use read_file).");
++                    if (ext.Length > 0 && !TextExt.Contains(ext)) throw UnsupportedMessage(ext);
++                    text = ReadText(path);
++                    if (ext is ".html" or ".htm") text = WebTools.HtmlToText(text);
++                    break;
++            }
+         }
++        catch (IOException e) { throw FriendlyIo(e); }
++        catch (UnauthorizedAccessException) { throw new ToolException("Permission denied: Eychi is not allowed to open this file."); }
+         return Arg.Cut(text.Trim(), maxChars);
+     }
+ 
++    /// <summary>Marks OCR lines that contain replacement characters or heavy symbol noise so unclear Uzbek/scanned text is never presented as certain.</summary>
++    public static string FlagUnclearLines(string text)
++    {
++        if (string.IsNullOrWhiteSpace(text)) return text;
++        var lines = text.Replace("\r\n", "\n").Split('\n');
++        int flagged = 0;
++        for (int i = 0; i < lines.Length; i++)
++        {
++            var line = lines[i].Trim();
++            if (line.Length == 0 || line.StartsWith("--- Page ", StringComparison.Ordinal)) continue;
++            bool hasReplacement = line.Contains('\uFFFD');
++            int nonSpace = line.Count(c => !char.IsWhiteSpace(c));
++            int symbols = line.Count(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && c is not ('.' or ',' or ':' or ';' or '!' or '?' or '-' or '–' or '—' or '(' or ')' or '"' or '\'' or '‘' or '’' or '«' or '»' or '/'));
++            bool noisy = nonSpace >= 6 && symbols * 100 / nonSpace >= 35;
++            if (hasReplacement || noisy)
++            {
++                lines[i] = lines[i] + " [? unclear]";
++                flagged++;
++            }
++        }
++        var result = string.Join('\n', lines);
++        if (flagged > 0)
++            result += $"\n[OCR warning: {flagged} line(s) looked unclear (marked [? unclear]). Windows OCR may misread Uzbek diacritics (o‘, g‘, sh, ch) or smudges — verify against the original.]";
++        else
++            result += "\n[OCR note: read by on-device OCR; double-check Uzbek apostrophes/diacritics and numbers if critical.]";
++        return result;
++    }
++
++    private static ToolException UnsupportedMessage(string ext) => ext switch
++    {
++        ".zip" or ".rar" or ".7z" or ".tar" or ".gz" => new ToolException($"{ext} is a compressed archive. Extract it first, then read the files inside."),
++        ".mp3" or ".wav" or ".m4a" or ".ogg" or ".flac" => new ToolException($"{ext} is an audio file; Eychi cannot transcribe audio files yet."),
++        ".mp4" or ".avi" or ".mkv" or ".mov" or ".wmv" => new ToolException($"{ext} is a video file; Eychi cannot read video files yet."),
++        ".exe" or ".dll" or ".msi" or ".sys" => new ToolException($"{ext} is a program/binary file, not a readable document."),
++        ".lnk" => new ToolException(".lnk is a Windows shortcut, not a document."),
++        _ => new ToolException($"Unsupported file format ({ext}). Eychi reads .docx, .xlsx, .pptx, .pdf (including scans on Windows), images (.png/.jpg/.bmp/.tif/.webp), and plain text files.")
++    };
++
++    private static ToolException FriendlyIo(IOException e)
++    {
++        int code = e.HResult & 0xFFFF;
++        if (code is 32 or 33) // ERROR_SHARING_VIOLATION / ERROR_LOCK_VIOLATION
++            return new ToolException("This file is locked by another program. Close it in Word, Excel, or the PDF viewer and try again.");
++        return new ToolException("Could not read this file: " + e.Message);
++    }
++
+     private static string ReadText(string path)
+     {
+         var bytes = ReadShared(path);
+@@ -45,7 +139,7 @@ public static class DocReader
+     private static ZipArchive OpenZip(string path)
+     {
+         try { return new ZipArchive(new MemoryStream(ReadShared(path)), ZipArchiveMode.Read); }
+-        catch (InvalidDataException) { throw new ToolException("The file is damaged or password-protected."); }
++        catch (InvalidDataException) { throw new ToolException("The file is damaged or password-protected. Ask the user for an unprotected or repaired copy."); }
+     }
+ 
+     private static XmlReader Xr(ZipArchiveEntry e) => XmlReader.Create(e.Open(), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+@@ -53,7 +147,7 @@ public static class DocReader
+     private static string Docx_(string path)
+     {
+         using var zip = OpenZip(path);
+-        var e = zip.GetEntry("word/document.xml") ?? throw new ToolException("Not a Word document.");
++        var e = zip.GetEntry("word/document.xml") ?? throw new ToolException("Not a valid Word document.");
+         var sb = new StringBuilder();
+         using var r = Xr(e);
+         while (r.Read())
+@@ -78,7 +172,7 @@ public static class DocReader
+         using var zip = OpenZip(path);
+         var slides = zip.Entries.Where(e => Regex.IsMatch(e.FullName, @"^ppt/slides/slide\d+\.xml$"))
+             .OrderBy(e => int.Parse(Regex.Match(e.FullName, @"\d+").Value)).ToList();
+-        if (slides.Count == 0) throw new ToolException("Not a PowerPoint file.");
++        if (slides.Count == 0) throw new ToolException("Not a valid PowerPoint file.");
+         var sb = new StringBuilder();
+         int n = 0;
+         foreach (var s in slides)
+@@ -108,7 +202,6 @@ public static class DocReader
+                 else if (r.NodeType == XmlNodeType.EndElement && r.LocalName == "si") { shared.Add(cur.ToString()); cur.Clear(); }
+             }
+         }
+-        // sheet names, in workbook order
+         var names = new List<(string name, string rid)>();
+         if (zip.GetEntry("xl/workbook.xml") is { } wb)
+         {
+@@ -149,7 +242,7 @@ public static class DocReader
+                     col--;
+                 }
+                 else if (r.NodeType == XmlNodeType.Element && r.LocalName == "f" && !r.IsEmptyElement)
+-                    cells[col] = "=" + r.ReadElementContentAsString(); // formula; replaced by its value below when Excel stored one
++                    cells[col] = "=" + r.ReadElementContentAsString();
+                 else if (r.NodeType == XmlNodeType.Element && r.LocalName == "v" && !r.IsEmptyElement)
+                 {
+                     var v = r.ReadElementContentAsString();
+diff --git a/app/Eychi/Core/FileTools.cs b/app/Eychi/Core/FileTools.cs
+index 680469b..a580f96 100644
+--- a/app/Eychi/Core/FileTools.cs
++++ b/app/Eychi/Core/FileTools.cs
+@@ -43,8 +43,8 @@ public static class FileTools
+     public static void Register(ToolRegistry r)
+     {
+         r.Add(new ToolDef("read_file",
+-            "Read the text of a file: Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF (text PDFs only), .txt .md .csv .json .html and similar. " +
+-            "Accepts a full path or a short path like \"Desktop\\report.docx\" or \"Downloads\\plan.pdf\". If you only know part of the name, call find_files first.",
++            "Read the text of a file: Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF (including scanned PDFs via Windows OCR), photos (.png/.jpg/.bmp/.tif/.webp via Windows OCR), .txt .md .csv .json .html and similar. " +
++            "Accepts a full path or a short path like \"Desktop\\report.docx\" or \"Downloads\\scan.pdf\". If you only know part of the name, call find_files first.",
+             Arg.Schema("""{"type":"object","properties":{"path":{"type":"string"},"max_chars":{"type":"integer","description":"default 30000, max 100000"},"max_pages":{"type":"integer","description":"PDF only, default 40"}},"required":["path"]}"""),
+             a => "Fayl o‘qilmoqda: " + Path.GetFileName(a.Str("path", false, 300)),
+             async (a, ctx) =>
+@@ -53,7 +53,7 @@ public static class FileTools
+                 if (Directory.Exists(path)) throw new ToolException("This is a folder. Use list_folder.");
+                 await AllowOutside(ctx, path, "Eychi odatiy papkalardan tashqaridagi faylni o‘qimoqchi");
+                 if (new FileInfo(path).Length > 60_000_000) throw new ToolException("File is too large (over 60 MB).");
+-                var text = await Task.Run(() => DocReader.Read(path, a.Int("max_chars", 30000, 1000, 100000), a.Int("max_pages", 40, 1, 200)), ctx.Ct);
++                var text = await DocReader.ReadAsync(path, a.Int("max_chars", 30000, 1000, 100000), a.Int("max_pages", 40, 1, 200), ctx.Ct);
+                 ctx.Log?.Write("read", path);
+                 return Untrusted(Path.GetFileName(path), text);
+             }));
+diff --git a/app/Eychi/Services/FileOcr.cs b/app/Eychi/Services/FileOcr.cs
+new file mode 100644
+index 0000000..2162a0a
+--- /dev/null
++++ b/app/Eychi/Services/FileOcr.cs
+@@ -0,0 +1,69 @@
++using System.Text;
++using Windows.Data.Pdf;
++using Windows.Globalization;
++using Windows.Graphics.Imaging;
++using Windows.Media.Ocr;
++using Windows.Storage;
++using Windows.Storage.Streams;
++namespace Eychi.Services;
++
++/// <summary>On-device Windows OCR for photos and scanned PDF pages (no cloud upload, uses built-in Windows 10/11 APIs).</summary>
++public static class FileOcr
++{
++    private static OcrEngine Engine() =>
++        OcrEngine.TryCreateFromLanguage(new Language("en-US"))
++        ?? OcrEngine.TryCreateFromUserProfileLanguages()
++        ?? throw new ToolException("Windows has no OCR language pack installed. Install English (US) in Windows Settings → Time & Language.");
++
++    private static async Task<string> RecognizeStreamAsync(IRandomAccessStream stream, OcrEngine engine, CancellationToken ct)
++    {
++        var decoder = await BitmapDecoder.CreateAsync(stream).AsTask(ct);
++        var max = (double)OcrEngine.MaxImageDimension;
++        var transform = new BitmapTransform();
++        if (decoder.PixelWidth > max || decoder.PixelHeight > max)
++        {
++            double k = max / Math.Max(decoder.PixelWidth, decoder.PixelHeight);
++            transform.ScaledWidth = Math.Max(1, (uint)(decoder.PixelWidth * k));
++            transform.ScaledHeight = Math.Max(1, (uint)(decoder.PixelHeight * k));
++        }
++        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, transform, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.DoNotColorManage).AsTask(ct);
++        var res = await engine.RecognizeAsync(bitmap).AsTask(ct);
++        return string.Join('\n', res.Lines.Select(l => l.Text));
++    }
++
++    public static async Task<string> ReadImageAsync(string path, CancellationToken ct)
++    {
++        var engine = Engine();
++        var file = await StorageFile.GetFileFromPathAsync(path).AsTask(ct);
++        using var stream = await file.OpenReadAsync().AsTask(ct);
++        return await RecognizeStreamAsync(stream, engine, ct);
++    }
++
++    public static async Task<string> ReadPdfAsync(string path, int maxPages, CancellationToken ct)
++    {
++        var engine = Engine();
++        var file = await StorageFile.GetFileFromPathAsync(path).AsTask(ct);
++        PdfDocument doc;
++        try { doc = await PdfDocument.LoadFromFileAsync(file).AsTask(ct); }
++        catch (Exception e) when (e.HResult == unchecked((int)0x80070005) || e.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
++        {
++            throw new ToolException("This PDF is password-protected or cannot be rendered.");
++        }
++        uint count = Math.Min(doc.PageCount, (uint)Math.Clamp(maxPages, 1, 20));
++        var sb = new StringBuilder();
++        for (uint i = 0; i < count; i++)
++        {
++            ct.ThrowIfCancellationRequested();
++            using var page = doc.GetPage(i);
++            using var stream = new InMemoryRandomAccessStream();
++            double targetW = Math.Min(1800, OcrEngine.MaxImageDimension);
++            var opts = new PdfPageRenderOptions { DestinationWidth = (uint)Math.Max(600, Math.Min(targetW, page.Size.Width * 2)) };
++            await page.RenderToStreamAsync(stream, opts).AsTask(ct);
++            stream.Seek(0);
++            var text = await RecognizeStreamAsync(stream, engine, ct);
++            sb.Append($"\n--- Page {i + 1} (OCR) ---\n").Append(text);
++        }
++        if (doc.PageCount > count) sb.Append($"\n[…stopped OCR after {count} of {doc.PageCount} pages]");
++        return sb.ToString().Trim();
++    }
++}
+diff --git a/tests/Eychi.Tests/FileSkillTests.cs b/tests/Eychi.Tests/FileSkillTests.cs
+index a2411c4..60ac21d 100644
+--- a/tests/Eychi.Tests/FileSkillTests.cs
++++ b/tests/Eychi.Tests/FileSkillTests.cs
+@@ -228,5 +228,48 @@ public static class FileSkillTests
+             Check(twoHits.Contains("o‘quvchi_test_1.txt") && twoHits.Contains("o‘quvchi_test_2.txt") && twoHits.Contains("ask the user"), "p10: two matches instruct AI to ask the user");
+         }
+         finally { try { Directory.Delete(p10Dir, true); } catch { } }
++
++        // Part 11: OCR for scanned PDFs/images, unclear flagging, locked & unsupported file messages
++        var p11Dir = Path.Combine(AppContext.BaseDirectory, "p11-" + Guid.NewGuid().ToString("N")[..8]);
++        Directory.CreateDirectory(p11Dir);
++        var oldOcrImg = DocReader.OcrImage; var oldOcrPdf = DocReader.OcrPdf;
++        try
++        {
++            var flagged = DocReader.FlagUnclearLines("Bugun 5-sinf darsi boshlandi.\n@@@###$$$ %%% ^^^\nSoz \uFFFD xato");
++            Check(flagged.Contains("Bugun 5-sinf darsi boshlandi.") && !flagged.Contains("boshlandi. [? unclear]"), "p11: clean Uzbek line is not flagged");
++            Check(flagged.Contains("@@@###$$$ %%% ^^^ [? unclear]") && flagged.Contains("\uFFFD xato [? unclear]") && flagged.Contains("OCR warning: 2 line(s)"), "p11: noisy and replacement-char lines are flagged");
++
++            var img = Path.Combine(p11Dir, "page.jpg"); File.WriteAllBytes(img, [1, 2, 3]);
++            DocReader.OcrImage = (_, _) => Task.FromResult("Oquvchi bali 4000 1234 5678 9010\n###$$$%%%&&&");
++            var imgText = await DocReader.ReadAsync(img, 5000);
++            Check(imgText.Contains("number hidden") && !imgText.Contains("4000") && imgText.Contains("[? unclear]"), "p11: image OCR masks card numbers and flags unclear lines");
++
++            var scanPdf = Path.Combine(p11Dir, "scan.pdf");
++            File.WriteAllText(scanPdf, "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n%%EOF");
++            DocReader.OcrPdf = (_, _, _) => Task.FromResult("--- Page 1 (OCR) ---\nSkaner qilingan sahifa matni");
++            var pdfText = await DocReader.ReadAsync(scanPdf, 5000);
++            Check(pdfText.Contains("Skaner qilingan sahifa matni") && pdfText.Contains("OCR note"), "p11: scanned PDF falls back to OCR hook");
++
++            var locked = Path.Combine(p11Dir, "locked.txt"); File.WriteAllText(locked, "secret-data");
++            string lockMsg = "";
++            using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
++            {
++                try { await DocReader.ReadAsync(locked, 1000); } catch (ToolException ex) { lockMsg = ex.Message; }
++            }
++            Check(lockMsg.Contains("locked by another program"), $"p11: locked file gives clear message ({lockMsg})");
++
++            foreach (var (ext, expect) in new[] { (".zip", "archive"), (".mp4", "video"), (".mp3", "audio"), (".doc", "Save As"), (".xyz", "Unsupported") })
++            {
++                var bad = Path.Combine(p11Dir, "test" + ext); File.WriteAllBytes(bad, [1, 2, 3]);
++                string msg = "";
++                try { await DocReader.ReadAsync(bad, 1000); } catch (ToolException ex) { msg = ex.Message; }
++                Check(msg.Contains(expect, StringComparison.OrdinalIgnoreCase), $"p11: {ext} gives clear error ({expect})");
++            }
++        }
++        finally
++        {
++            DocReader.OcrImage = oldOcrImg; DocReader.OcrPdf = oldOcrPdf;
++            try { Directory.Delete(p11Dir, true); } catch { }
++        }
+     }
+ }

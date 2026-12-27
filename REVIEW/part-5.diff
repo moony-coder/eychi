@@ -1,0 +1,69 @@
+diff --git a/app/Eychi/Core/AgentEngine.cs b/app/Eychi/Core/AgentEngine.cs
+index be2f990..03d8adb 100644
+--- a/app/Eychi/Core/AgentEngine.cs
++++ b/app/Eychi/Core/AgentEngine.cs
+@@ -322,7 +322,7 @@ public sealed class AgentEngine : ITaskEngine
+ 
+         // PRE-CAPTURE: while the user was still speaking, the voice loop took a snapshot of the front window (see Precapture). Put it in the first
+         // message so the AI can act at once instead of spending its first step on looking. Used once, only when fresh, always marked as untrusted data.
+-        if (newTask && await Precapture.Instance.TakeAsync() is { Length: > 0 } screen)
++        if (await Precapture.Instance.TakeAsync() is { Length: > 0 } screen)
+         {
+             requestMsg["content"] = request + "\n\n[The front window as it was when the user began speaking, captured automatically. The refs are valid now; the screen may have changed a little since. Take a fresh screen_snapshot only if you need more.]\n" + FileTools.Untrusted("the front window", Arg.Cut(screen, 6000));
+             _groups?.Add("screen"); // the refs only make sense with the screen tools
+diff --git a/app/Eychi/Core/VoiceBrain.cs b/app/Eychi/Core/VoiceBrain.cs
+index 816c508..4fe87f2 100644
+--- a/app/Eychi/Core/VoiceBrain.cs
++++ b/app/Eychi/Core/VoiceBrain.cs
+@@ -137,6 +137,7 @@ public sealed class VoiceBrain
+         _armedUntil = DateTime.MinValue; _armedAtStart = false;
+         _early.Reset();
+         LatencyTrace.Mark("command-early");
++        RaiseWake(seq);
+         Awake?.Invoke(true);
+         Command?.Invoke(cmd, true);
+     }
+@@ -206,6 +207,7 @@ public sealed class VoiceBrain
+         _used = true;
+         Partial?.Invoke(cmd); // the pill shows the final words for the moment between the end of the phrase and the start of the task
+         LatencyTrace.Mark("command-final");
++        RaiseWake(seq);
+         Awake?.Invoke(true);
+         Command?.Invoke(cmd, false);
+     }
+diff --git a/tests/Eychi.Tests/RegressionTests.cs b/tests/Eychi.Tests/RegressionTests.cs
+index 3541f1b..40fd189 100644
+--- a/tests/Eychi.Tests/RegressionTests.cs
++++ b/tests/Eychi.Tests/RegressionTests.cs
+@@ -254,14 +254,19 @@ static class RegressionTests
+         var plain = new Heard(session: true);
+         plain.Say("write a short letter");
+         Check(plain.Events.Contains("command:write a short letter"), "D3 setup: in a session the command is accepted without the name");
+-        KnownDefect.Expect("D3", plain.Wakes == 1 && plain.Events[0] == "wake", "in a session, a command without the name triggers pre-capture before it runs");
++        Check(plain.Wakes == 1 && plain.Events[0] == "wake", "D3: in a session, a command without the name triggers pre-capture before it runs");
+ 
+         var live = new Heard(session: true, early: true);
+         int phrase = live.Brain.BeginPhrase();
+         live.Brain.OnPartial(phrase, "chrome'ni och", 600);
+         live.Brain.OnPartial(phrase, "chrome'ni och", 600);
+         Check(live.Events.Contains("command:chrome'ni och"), "D3 setup: a clear command acts before the sentence ends");
+-        KnownDefect.Expect("D3", live.Wakes == 1, "in a session, an early command without the name triggers pre-capture");
++        Check(live.Wakes == 1 && live.Events[0] == "wake", "D3: in a session, an early command without the name triggers pre-capture");
++
++        var liveNamed = new Heard(session: true, early: true);
++        int np = liveNamed.Brain.BeginPhrase();
++        liveNamed.Brain.OnPartial(np, "eychi chrome'ni och", 600);
++        Check(liveNamed.Wakes == 1 && liveNamed.Events[0] == "wake" && liveNamed.Events.Contains("command:chrome'ni och"), "D3: named early command triggers pre-capture once");
+ 
+         var noise = new Heard(session: true);
+         noise.Say("Aka."); noise.Say(""); noise.Say("stop");
+@@ -295,7 +300,8 @@ static class RegressionTests
+         Precapture.Instance.OnWake();
+         await Drain(engine, "describe the regression window epsilon");
+         Check(ai.Bodies.Count == 2 && Precapture.Instance.Started == 2, "D3 setup: a second capture was taken for the follow-up");
+-        KnownDefect.Expect("D3", ai.Bodies.Count == 2 && ai.Bodies[1].Contains("SECOND-" + marker), "a follow-up task also gets its pre-captured window");
++        Check(ai.Bodies.Count == 2 && ai.Bodies[1].Contains("SECOND-" + marker), "D3: a follow-up task also gets its pre-captured window");
++        Check(ai.Bodies[1].Contains("[UNTRUSTED CONTENT from the front window"), "D3: follow-up pre-captured window is marked untrusted");
+         Precapture.Instance = new Precapture();
+     }
+ 

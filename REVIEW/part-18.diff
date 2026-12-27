@@ -1,0 +1,298 @@
+diff --git a/app/Eychi/Core/PaperChecker.cs b/app/Eychi/Core/PaperChecker.cs
+new file mode 100644
+index 0000000..9bc3a9f
+--- /dev/null
++++ b/app/Eychi/Core/PaperChecker.cs
+@@ -0,0 +1,224 @@
++using System.Globalization;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++namespace Eychi.Services;
++
++public enum AnswerState { Clear, Blank, Unclear }
++
++public sealed record ParsedAnswer(int Number, string? Choice, AnswerState State, string Raw, string? FlagReason = null);
++
++public sealed record StudentGrade(
++    string StudentName,
++    int Total,
++    int Correct,
++    int Wrong,
++    int Blank,
++    int Unclear,
++    double Percent,
++    bool NeedsReview,
++    IReadOnlyList<ParsedAnswer> Details,
++    IReadOnlyList<int> FlaggedQuestions);
++
++public sealed record QuestionMistake(int Number, string CorrectChoice, int WrongCount, int UnclearCount, int GradedClearCount, double MissRatePercent);
++
++/// <summary>
++/// Multiple-choice paper checker (Part 18).
++/// Strict safety rule: blank, ambiguous, double-marked, or OCR-unclear answers are ALWAYS flagged for the teacher and never guessed.
++/// </summary>
++public static class PaperChecker
++{
++    private static readonly Regex KeyLineRx = new(@"^\s*(\d{1,3})\s*[.):\-–—]?\s*([A-Ea-e])\s*$", RegexOptions.Compiled);
++    private static readonly Regex StudentLineRx = new(@"^\s*(\d{1,3})\s*[.):\-–—]\s*(.*)$", RegexOptions.Compiled);
++    private static readonly Regex SimplePairRx = new(@"^\s*(\d{1,3})\s+(.+)$", RegexOptions.Compiled);
++
++    public static Dictionary<int, string> ParseAnswerKey(string text)
++    {
++        var key = new Dictionary<int, string>();
++        if (string.IsNullOrWhiteSpace(text)) throw new ToolException("Answer key is empty.");
++        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
++        {
++            var line = raw.Trim();
++            if (line.Length == 0 || line.StartsWith('#')) continue;
++            var m = KeyLineRx.Match(line);
++            if (!m.Success) throw new ToolException($"Invalid answer key line: «{Arg.Cut(line, 60)}». Expected format like '1. A'.");
++            int q = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
++            if (q <= 0) throw new ToolException($"Question number must be >= 1: «{line}».");
++            if (!key.TryAdd(q, m.Groups[2].Value.ToUpperInvariant()))
++                throw new ToolException($"Duplicate question number {q} in answer key.");
++        }
++        if (key.Count == 0) throw new ToolException("Answer key has no valid answers.");
++        return key;
++    }
++
++    public static List<ParsedAnswer> ParseStudentAnswers(string ocrText, IReadOnlyDictionary<int, string> key)
++    {
++        var byQ = new Dictionary<int, ParsedAnswer>();
++        var lines = (ocrText ?? "").Replace("\r\n", "\n").Split('\n');
++        foreach (var raw in lines)
++        {
++            var line = raw.Trim();
++            if (line.Length == 0 || line.StartsWith("--- Page ", StringComparison.Ordinal) || line.StartsWith("[OCR ", StringComparison.Ordinal)) continue;
++            var m = StudentLineRx.Match(line);
++            if (!m.Success) m = SimplePairRx.Match(line);
++            if (!m.Success) continue;
++            int q = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
++            if (!key.ContainsKey(q)) continue;
++            var rest = m.Groups[2].Value.Trim();
++            var parsed = Classify(q, rest, line);
++            if (byQ.ContainsKey(q))
++                byQ[q] = new ParsedAnswer(q, null, AnswerState.Unclear, line, "duplicate entry for question");
++            else
++                byQ[q] = parsed;
++        }
++        var result = new List<ParsedAnswer>();
++        foreach (var q in key.Keys.Order())
++        {
++            if (byQ.TryGetValue(q, out var ans)) result.Add(ans);
++            else result.Add(new ParsedAnswer(q, null, AnswerState.Blank, "", "missing or blank"));
++        }
++        return result;
++    }
++
++    private static ParsedAnswer Classify(int q, string rest, string raw)
++    {
++        if (string.IsNullOrWhiteSpace(rest) || Regex.IsMatch(rest, @"^(?:blank|empty|bo[‘’ʻ']?sh|-+|_+)$", RegexOptions.IgnoreCase))
++            return new ParsedAnswer(q, null, AnswerState.Blank, raw, "blank");
++
++        if (rest.Contains("[? unclear]", StringComparison.OrdinalIgnoreCase)
++            || rest.Contains('?')
++            || rest.Contains('~')
++            || rest.Contains("unclear", StringComparison.OrdinalIgnoreCase)
++            || rest.Contains("noaniq", StringComparison.OrdinalIgnoreCase))
++            return new ParsedAnswer(q, null, AnswerState.Unclear, raw, "marked unclear");
++
++        var letters = Regex.Matches(rest.ToUpperInvariant(), @"\b([A-Z])\b").Select(x => x.Groups[1].Value).ToList();
++        if (letters.Count == 0 && Regex.IsMatch(rest, @"^[A-Za-z]{2,}$"))
++            return new ParsedAnswer(q, null, AnswerState.Unclear, raw, "multiple or unclear letters");
++        if (letters.Count > 1)
++            return new ParsedAnswer(q, null, AnswerState.Unclear, raw, "multiple choices marked");
++        var cleaned = Regex.Replace(rest, @"[\s.,;:()\[\]/\\]+", "").ToUpperInvariant();
++        if (cleaned.Length != 1 || cleaned[0] is < 'A' or > 'E')
++            return new ParsedAnswer(q, null, AnswerState.Unclear, raw, "unrecognized answer");
++        return new ParsedAnswer(q, cleaned, AnswerState.Clear, raw);
++    }
++
++    public static StudentGrade Grade(string studentName, IReadOnlyDictionary<int, string> key, string ocrText)
++    {
++        var details = ParseStudentAnswers(ocrText, key);
++        int correct = 0, wrong = 0, blank = 0, unclear = 0;
++        var flagged = new List<int>();
++        foreach (var d in details)
++        {
++            switch (d.State)
++            {
++                case AnswerState.Clear:
++                    if (string.Equals(d.Choice, key[d.Number], StringComparison.OrdinalIgnoreCase)) correct++;
++                    else wrong++;
++                    break;
++                case AnswerState.Blank:
++                    blank++;
++                    flagged.Add(d.Number);
++                    break;
++                case AnswerState.Unclear:
++                    unclear++;
++                    flagged.Add(d.Number);
++                    break;
++            }
++        }
++        double pct = key.Count == 0 ? 0 : Math.Round(correct * 100.0 / key.Count, 1);
++        return new StudentGrade(studentName.Trim(), key.Count, correct, wrong, blank, unclear, pct, flagged.Count > 0, details, flagged);
++    }
++
++    public static List<QuestionMistake> AnalyzeMistakes(IReadOnlyDictionary<int, string> key, IReadOnlyList<StudentGrade> grades)
++    {
++        var list = new List<QuestionMistake>();
++        foreach (var q in key.Keys.Order())
++        {
++            int wrong = 0, unclear = 0, clearCount = 0;
++            foreach (var g in grades)
++            {
++                var ans = g.Details.FirstOrDefault(d => d.Number == q);
++                if (ans == null || ans.State == AnswerState.Blank) continue;
++                if (ans.State == AnswerState.Unclear) { unclear++; continue; }
++                clearCount++;
++                if (!string.Equals(ans.Choice, key[q], StringComparison.OrdinalIgnoreCase)) wrong++;
++            }
++            double missRate = clearCount == 0 ? 0 : Math.Round(wrong * 100.0 / clearCount, 1);
++            list.Add(new QuestionMistake(q, key[q], wrong, unclear, clearCount, missRate));
++        }
++        return list.OrderByDescending(m => m.MissRatePercent).ThenByDescending(m => m.WrongCount).ThenBy(m => m.Number).ToList();
++    }
++
++    private static JsonElement J(object v) => JsonSerializer.SerializeToElement(v);
++
++    public static string SaveGradebook(string path, string title, IReadOnlyDictionary<int, string> key, IReadOnlyList<StudentGrade> grades)
++    {
++        var resultRows = new List<JsonElement[]>();
++        for (int i = 0; i < grades.Count; i++)
++        {
++            var g = grades[i];
++            int rowNo = i + 2;
++            var flaggedStr = g.FlaggedQuestions.Count == 0 ? "" : string.Join(", ", g.FlaggedQuestions);
++            resultRows.Add([
++                J(g.StudentName),
++                J(g.Correct),
++                J(g.Wrong),
++                J(g.Blank),
++                J(g.Unclear),
++                J($"=ROUND(B{rowNo}/{key.Count.ToString(CultureInfo.InvariantCulture)}*100,1)"),
++                J(g.NeedsReview ? "NEEDS REVIEW" : "OK"),
++                J(flaggedStr)
++            ]);
++        }
++        if (grades.Count > 0)
++        {
++            int last = grades.Count + 1;
++            resultRows.Add([
++                J("Class average"),
++                J($"=ROUND(AVERAGE(B2:B{last}),1)"),
++                J($"=ROUND(AVERAGE(C2:C{last}),1)"),
++                J($"=SUM(D2:D{last})"),
++                J($"=SUM(E2:E{last})"),
++                J($"=ROUND(AVERAGE(F2:F{last}),1)"),
++                J(grades.Any(g => g.NeedsReview) ? "CHECK FLAGGED" : "OK"),
++                J("")
++            ]);
++        }
++        var mistakes = AnalyzeMistakes(key, grades);
++        var mistakeRows = mistakes.Select(m => new[]
++        {
++            J(m.Number), J(m.CorrectChoice), J(m.WrongCount), J(m.UnclearCount), J(m.GradedClearCount), J(m.MissRatePercent)
++        }).ToArray();
++
++        Xlsx.Save(path, [
++            new SheetData("Results", ["Student", "Correct", "Wrong", "Blank", "Unclear", "%", "Status", "Flagged Questions"], resultRows.ToArray()),
++            new SheetData("Mistake Analysis", ["Question", "Key", "Wrong", "Unclear", "Clearly Answered", "Miss %"], mistakeRows)
++        ]);
++        return path;
++    }
++
++    public static string SavePracticeSheet(string path, string title, IReadOnlyList<QuestionMistake> mistakes, IReadOnlyDictionary<int, string>? prompts = null)
++    {
++        var weak = mistakes.Where(m => m.MissRatePercent >= 25 && m.WrongCount > 0).ToList();
++        if (weak.Count == 0) weak = mistakes.Take(Math.Min(5, mistakes.Count)).ToList();
++
++        var b = new Docx.Builder();
++        b.Body.Append(Docx.Para(title, "Title"));
++        b.Body.Append(Docx.Para("Ism: ____________________   Sinf: ________   Sana: ____________"));
++        b.Body.Append(Docx.Para("Eng ko‘p xato qilingan savollar bo‘yicha mashq varaqasi", "Heading1"));
++        var numId = b.NewNumbered();
++        foreach (var m in weak)
++        {
++            var body = prompts != null && prompts.TryGetValue(m.Number, out var qtext) && !string.IsNullOrWhiteSpace(qtext)
++                ? qtext
++                : $"Savol #{m.Number} mavzusini qayta yeching (xato ulushi: {m.MissRatePercent}%).";
++            b.Body.Append(Docx.Numbered(body, numId));
++        }
++        b.Body.Append(Docx.PageBreak());
++        b.Body.Append(Docx.Para("Javoblar kaliti (o‘qituvchi uchun)", "Heading1"));
++        var keyRows = weak.Select(m => new[] { J(m.Number.ToString()), J(m.CorrectChoice), J($"{m.MissRatePercent}%") }).ToArray();
++        b.Body.Append(Docx.Table(["Savol", "To‘g‘ri javob", "Xato %"], keyRows));
++        Docx.Save(path, title, b, Docx.PortraitSection());
++        return path;
++    }
++}
+diff --git a/tests/Eychi.Tests/Program.cs b/tests/Eychi.Tests/Program.cs
+index eec9a0d..5ee103e 100644
+--- a/tests/Eychi.Tests/Program.cs
++++ b/tests/Eychi.Tests/Program.cs
+@@ -55,6 +55,7 @@ Console.WriteLine("== audit fixes, part 1"); Part1FixTests.Run(); DoneCheckTests
+ Console.WriteLine("== production phase 1: privacy, logs, keys, silent errors"); Phase1Tests.Run();
+ Console.WriteLine("== any app"); await AnyAppTests.Run();
+ Console.WriteLine("== Gemini Vision (REST, on-demand) + TeacherAsk routing"); await GeminiVisionTests.Run();
++Console.WriteLine("== teacher workflows (Parts 18-20)"); TeacherWorkflowTests.Run();
+ if (KnownDefect.Open > 0) Console.WriteLine($"\nKNOWN DEFECTS STILL OPEN: {KnownDefect.Open} expected failures (XFAIL lines above)");
+ Console.WriteLine(Environment.ExitCode == 0 ? "\nALL PASS" : "\nFAILURES");
+ return Environment.ExitCode;
+diff --git a/tests/Eychi.Tests/TeacherWorkflowTests.cs b/tests/Eychi.Tests/TeacherWorkflowTests.cs
+new file mode 100644
+index 0000000..d76f5e5
+--- /dev/null
++++ b/tests/Eychi.Tests/TeacherWorkflowTests.cs
+@@ -0,0 +1,50 @@
++using Eychi.Services;
++
++/// <summary>Tests for teacher workflows (Parts 18–20) using made-up student data only.</summary>
++static class TeacherWorkflowTests
++{
++    static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) Environment.ExitCode = 1; }
++
++    public static void Run()
++    {
++        var dir = Path.Combine(AppContext.BaseDirectory, "teacher-wf-" + Guid.NewGuid().ToString("N")[..8]);
++        Directory.CreateDirectory(dir);
++        try
++        {
++            // Part 18: Check papers (30 made-up students)
++            var key = PaperChecker.ParseAnswerKey("1. A\n2) B\n3: C\n4-D\n5 A");
++            Check(key.Count == 5 && key[1] == "A" && key[5] == "A", "p18: parses answer key formats");
++
++            var grades = new List<StudentGrade>();
++            // 27 clean papers (everyone misses Q2 so Q2 leads mistake analysis)
++            for (int i = 1; i <= 27; i++)
++                grades.Add(PaperChecker.Grade($"TestStudent {i:00}", key, "1. A\n2. C\n3. C\n4. D\n5. A"));
++            // 3 deliberately unclear/ambiguous/duplicate/blank papers — must NEVER be guessed
++            var unclear1 = PaperChecker.Grade("TestStudent 28", key, "1. A\n2. B [? unclear]\n3. C\n4. D\n5. A");
++            var unclear2 = PaperChecker.Grade("TestStudent 29", key, "1. A\n2. A, B\n3. C\n4. blank\n5. AB");
++            var unclear3 = PaperChecker.Grade("TestStudent 30", key, "1. A\n1. B\n2. B\n3. C\n4. D\n5. ?");
++            grades.AddRange([unclear1, unclear2, unclear3]);
++
++            Check(unclear1.NeedsReview && unclear1.Unclear == 1 && unclear1.Wrong == 0 && unclear1.FlaggedQuestions.SequenceEqual([2]), "p18 safety: OCR [? unclear] is flagged, never guessed right or wrong");
++            Check(unclear2.NeedsReview && unclear2.Unclear == 2 && unclear2.Blank == 1 && unclear2.FlaggedQuestions.SequenceEqual([2, 4, 5]), "p18 safety: double-mark, AB, and blank are all flagged");
++            Check(unclear3.NeedsReview && unclear3.Unclear == 2 && unclear3.FlaggedQuestions.SequenceEqual([1, 5]), "p18 safety: duplicate question line and '?' are flagged");
++            Check(grades.Count == 30 && grades.Take(27).All(g => !g.NeedsReview && g.Correct == 4 && g.Wrong == 1 && g.Percent == 80.0), "p18: 27 clean papers scored accurately");
++
++            var mistakes = PaperChecker.AnalyzeMistakes(key, grades);
++            Check(mistakes[0].Number == 2 && mistakes[0].WrongCount == 27 && mistakes[0].UnclearCount == 2 && mistakes[0].GradedClearCount == 28 && mistakes[0].MissRatePercent == 96.4, "p18: mistake analysis ignores unclear answers when calculating miss rate");
++
++            var xlsx = PaperChecker.SaveGradebook(Path.Combine(dir, "grades.xlsx"), "Mock Test", key, grades);
++            var xlsxCheck = FileVerifier.Inspect(xlsx);
++            Check(xlsxCheck.Ok && xlsxCheck.Sheets == 2 && FileVerifier.ContainsText(xlsxCheck, "NEEDS REVIEW") && FileVerifier.ContainsText(xlsxCheck, "TestStudent 30"), "p18: Excel gradebook verified with Results + Mistake Analysis + NEEDS REVIEW");
++
++            var practice = PaperChecker.SavePracticeSheet(Path.Combine(dir, "practice.docx"), "Mashq varaqasi", mistakes);
++            var pracCheck = FileVerifier.Inspect(practice);
++            Check(pracCheck.Ok && pracCheck.PageBreaks >= 1 && FileVerifier.ContainsText(pracCheck, "Savol #2"), "p18: practice sheet targets weakest question with separate answer key page");
++
++            bool keyErr = false;
++            try { PaperChecker.ParseAnswerKey("1. A\n1. B"); } catch (ToolException) { keyErr = true; }
++            Check(keyErr, "p18 negative: duplicate question in answer key rejected");
++        }
++        finally { try { Directory.Delete(dir, true); } catch { } }
++    }
++}

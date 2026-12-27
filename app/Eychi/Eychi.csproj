@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- the Windows 10 SDK version gives access to the OCR built into Windows; the app still runs from Windows 10 1809 -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Eychi</AssemblyName>
+    <RootNamespace>Eychi</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- WPF needs the DPI setting in app.manifest; this silences the WinForms hint about it -->
+    <NoWarn>$(NoWarn);WFAC010;WFO0003</NoWarn>
+    <ApplicationIcon>Assets\eychi.ico</ApplicationIcon>
+    <Version>0.9.0</Version>
+    <Product>Eychi</Product>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'win-x64' And '$(SelfContained)' == 'false'">true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- WinForms is used only for the tray icon; keep its names from clashing with WPF's -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <!-- the WPF SDK drops these by default; the core code needs them -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Using Include="System.Threading" />
+    <Using Include="System.Threading.Tasks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\blank.pptx" LogicalName="blank.pptx" />
+    <Resource Include="Assets\eychi.ico" />
+    <Resource Include="Assets\eychi.png" />
+    <Resource Include="Fonts\*.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- on-device speech (TinyASR): asr\tinyasr.dll, uz.tzf, silero_vad.onnx are copied next to Eychi.exe (see docs/STAGE32.md) -->
+    <None Include="asr\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- continuous microphone capture for the "Eychi" wake word (MIT licence) -->
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+  </ItemGroup>
+
+</Project>

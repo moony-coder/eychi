@@ -1,0 +1,24 @@
+# Builds tinyasr.dll (Windows x64) from Telegram's open-source TinyASR engine.
+# How: push this repo to GitHub -> Actions tab -> "Build tinyasr.dll" -> Run workflow -> download the artifact -> put tinyasr.dll in app/Eychi/asr/
+name: Build tinyasr.dll
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: dkaraush/tinyasr
+          path: tinyasr
+      - name: Also build a shared library (upstream only builds a static one)
+        shell: pwsh
+        run: |
+          (Get-Content tinyasr/Cargo.toml) -replace 'crate-type = \["rlib", "staticlib"\]', 'crate-type = ["rlib", "staticlib", "cdylib"]' | Set-Content tinyasr/Cargo.toml
+          Select-String -Path tinyasr/Cargo.toml -Pattern 'crate-type'
+      - name: Build
+        working-directory: tinyasr
+        run: cargo build --release --features c-api
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tinyasr-dll
+          path: tinyasr/target/release/tinyasr.dll

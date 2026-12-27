@@ -1,0 +1,25 @@
+diff --git a/app/Eychi/Eychi.csproj b/app/Eychi/Eychi.csproj
+index d563e4d..5a809f7 100644
+--- a/app/Eychi/Eychi.csproj
++++ b/app/Eychi/Eychi.csproj
+@@ -19,6 +19,7 @@
+     <Version>0.9.0</Version>
+     <Product>Eychi</Product>
+     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
++    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' == 'win-x64' And '$(SelfContained)' == 'false'">true</PublishReadyToRun>
+   </PropertyGroup>
+ 
+   <ItemGroup>
+diff --git a/install.bat b/install.bat
+index c0378a8..d701d7c 100644
+--- a/install.bat
++++ b/install.bat
+@@ -12,7 +12,7 @@ taskkill /im Eychi.exe /f >nul 2>nul
+ taskkill /im Eychi.Backend.exe /f >nul 2>nul
+ echo O'rnatilmoqda, biroz kuting...
+ del "%D%\install-log.txt" 2>nul
+-dotnet publish app\Eychi\Eychi.csproj -c Release -o "%D%\bin\app" >>"%D%\install-log.txt" 2>&1 || goto fail
++dotnet publish app\Eychi\Eychi.csproj -c Release -r win-x64 --self-contained false -o "%D%\bin\app" >>"%D%\install-log.txt" 2>&1 || goto fail
+ powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Eychi.lnk');$s.TargetPath=$env:D+'\bin\app\Eychi.exe';$s.Save()"
+ start "" "%D%\bin\app\Eychi.exe"
+ exit /b

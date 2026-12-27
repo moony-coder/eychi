@@ -1,0 +1,63 @@
+// "ask" is the one opt-in run that uses the real AI (see ask-eval.bat); it still works in a throwaway data folder.
+if (args.Contains("ask"))
+{
+    Environment.SetEnvironmentVariable("EYCHI_HOME", Path.Combine(Path.GetTempPath(), "eychi-ask-" + Guid.NewGuid().ToString("N")));
+    return await AskEval.Run();
+}
+// No real key or real money in tests: a dummy key, and a throwaway data folder.
+var testHome = Path.Combine(Path.GetTempPath(), "eychi-tests-" + Guid.NewGuid().ToString("N"));
+Environment.SetEnvironmentVariable("EYCHI_HOME", testHome);
+Environment.SetEnvironmentVariable("DEEPSEEK_API_KEY", "test-key");
+Environment.SetEnvironmentVariable("EYCHI_DAILY_USD", "0");
+Console.WriteLine("== voice: fast path, wake word, segmenter"); await VoiceTests.Run();
+Console.WriteLine("== voice session"); SessionTests.Run();
+Console.WriteLine("== app launch"); AppMatchTests.Run();
+Console.WriteLine("== one-press dictation"); DictationTests.Run();
+UzTextTests.Run();
+MisheardTests.Run();
+Console.WriteLine("== pointer motion"); PointerMotionTests.Run();
+Console.WriteLine("== agent loop"); await EngineLoopTests.Run();
+Console.WriteLine("== tree model"); TreeModelTests.Run();
+Console.WriteLine("== DeepSeek direct, cost, wake word"); await DeepSeekTests.Run(); await SteerTests.Run(); await SettleTests.Run(); ReplayTests.Run(); await FlowTests.Run();
+Console.WriteLine("== memory, errors, masking"); await MoreTests.Run();
+Console.WriteLine("== stage 28: streaming replies, batched actions"); await StreamBatchTests.Run();
+Console.WriteLine("== stage 30: verify files before done, short history"); await VerifyHistoryTests.Run();
+Console.WriteLine("== stage 29: browser DOM tool (serializer, socket, keys, tools)"); await BrowserTests.Run();
+Console.WriteLine("== stage 29: browser DOM tool, real browser (opt-in)"); await BrowserE2ETests.Run();
+Console.WriteLine("== stage 33: partial words, pre-capture, early action, wide fast path"); await Stage33Tests.Run();
+Console.WriteLine("== stage 34: reads together, timing line, live words in the pill"); await Stage34Tests.Run();
+Console.WriteLine("== stage 41: UI events, result checks, twins, direct text"); await Stage41Tests.Run();
+Console.WriteLine("== stage 42: screen text, open Office files"); Stage42Tests.Run();
+Console.WriteLine("== stage 43: safe retry, task log"); await Stage43Tests.Run();
+Console.WriteLine("== stage 46: lesson board"); await BoardTests.Run();
+Console.WriteLine("== stage 53-55: shapes, youtube, noise, guide tool, line graph"); Stage53Tests.Run();
+Part3Tests.Run();
+Console.WriteLine("== stage 63: diagrams, run_plan, batch web/progress/redirect, app_skill, teaching tools"); await Stage63Tests.Run();
+Console.WriteLine("== stage 65: confirmation after reading outside text"); await Stage65Tests.Run();
+Console.WriteLine("== stage 67: instant answers and search"); Stage67Tests.Run();
+Console.WriteLine("== stage 68: countdown"); await Stage68Tests.Run();
+PushToTalkTests.Run();
+LiveLogFixTests.Run();
+Console.WriteLine("== audit: history trimming"); await AuditTests.Run();
+Console.WriteLine("== conversation"); await ConversationTests.Run();
+Console.WriteLine("== xlsx charts"); ChartTests.Run();
+Console.WriteLine("== skills, steps, follow-ups, send confirmation"); await AgentStageTests.Run();
+Console.WriteLine("== phase 1A: regressions and confirmations"); await RegressionTests.Run();
+Console.WriteLine("== skills: match, run, prove"); await SkillTests.Run();
+Console.WriteLine("== batch 2 and fixes"); await Batch2Tests.Run();
+Console.WriteLine("== telegram and window size"); await TelegramTests.Run();
+Console.WriteLine("== files"); await FileSkillTests.Run();
+Console.WriteLine("== office"); await OfficeSkillTests.Run();
+Console.WriteLine("== text"); await TextSkillTests.Run();
+Console.WriteLine("== openSkydive safety: risk words, hands off, terminal, redaction"); await OpenSkydiveTests.Run(); await OpenSkydivePart2Tests.Run();
+Console.WriteLine("== DeskDive port: unchanged screen, early decode"); DeskDiveTests.Run();
+Console.WriteLine("== audit fixes, part 1"); Part1FixTests.Run(); DoneCheckTests.Run();
+Console.WriteLine("== production phase 1: privacy, logs, keys, silent errors"); Phase1Tests.Run();
+Console.WriteLine("== any app"); await AnyAppTests.Run();
+Console.WriteLine("== Gemini Vision (REST, on-demand) + TeacherAsk routing"); await GeminiVisionTests.Run();
+Console.WriteLine("== teacher workflows (Parts 18-20)"); TeacherWorkflowTests.Run();
+Console.WriteLine("== teach by showing (Parts 21-22)"); await TeachReplayTests.Run();
+Console.WriteLine("== install, update, and security (Parts 25-26)"); UpdateSecurityTests.Run();
+if (KnownDefect.Open > 0) Console.WriteLine($"\nKNOWN DEFECTS STILL OPEN: {KnownDefect.Open} expected failures (XFAIL lines above)");
+Console.WriteLine(Environment.ExitCode == 0 ? "\nALL PASS" : "\nFAILURES");
+return Environment.ExitCode;

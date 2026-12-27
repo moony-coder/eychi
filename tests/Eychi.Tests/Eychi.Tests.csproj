@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs on any OS: only the logic, no windows. Run: dotnet run in this folder -->
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><NoWarn>CA1416;CS8618</NoWarn></PropertyGroup>
+  <ItemGroup>
+    <Using Include="System.IO"/><Using Include="System.Net.Http"/><Using Include="System.Threading"/><Using Include="System.Threading.Tasks"/>
+    <Compile Include="../../app/Eychi/Core/**/*.cs" LinkBase="app/Core" />
+    <Compile Include="../../app/Eychi/Models/*.cs" LinkBase="app/Models" />
+    <Compile Include="../../app/Eychi/Services/AppSettings.cs;../../app/Eychi/Services/CrashLog.cs;../../app/Eychi/Services/Diagnostics.cs;../../app/Eychi/Services/HistoryStore.cs;../../app/Eychi/Services/Strings.cs;../../app/Eychi/Services/ITaskEngine.cs;../../app/Eychi/Services/WindowsVolume.cs" LinkBase="app/Services" />
+    <None Include="openskydive-risk-cases.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../app/Eychi/Templates/blank.pptx" LogicalName="blank.pptx" />
+  </ItemGroup>
+</Project>

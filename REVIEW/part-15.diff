@@ -1,0 +1,201 @@
+diff --git a/app/Eychi/Core/BrowserSession.cs b/app/Eychi/Core/BrowserSession.cs
+index a07e885..878db44 100644
+--- a/app/Eychi/Core/BrowserSession.cs
++++ b/app/Eychi/Core/BrowserSession.cs
+@@ -40,6 +40,8 @@ public sealed class BrowserSession(IBrowserHost host)
+     private readonly object _net = new();
+     private readonly Dictionary<string, double> _inflight = new();
+     private readonly List<string> _dialogs = new();
++    private readonly List<string> _downloads = new();
++    private readonly Dictionary<string, string> _downloadNames = new();
+     private ICdp? _cdp;
+     private string? _targetId;
+     private double _lastNet;
+@@ -99,6 +101,8 @@ public sealed class BrowserSession(IBrowserHost host)
+         await c.Call("Page.enable", ct: ct);
+         await c.Call("Network.enable", ct: ct);
+         await c.Call("DOM.enable", ct: ct);
++        // Enable download lifecycle events cleanly when supported (fake/older CDP hosts may ignore).
++        try { await c.Call("Browser.setDownloadBehavior", new { behavior = "allow", downloadPath = Paths.Downloads, eventsEnabled = true }, ct, 2000); } catch (ToolException) { }
+     }
+ 
+     private async Task<HashSet<string>> TabIds(CancellationToken ct)
+@@ -155,6 +159,27 @@ public sealed class BrowserSession(IBrowserHost host)
+             case "Page.javascriptDialogOpening":
+                 _ = HandleDialog(p.Clone());
+                 break;
++            case "Browser.downloadWillBegin":
++            case "Page.downloadWillBegin":
++                {
++                    var guid = p.TryGetProperty("guid", out var g) ? g.GetString() : null;
++                    var file = p.TryGetProperty("suggestedFilename", out var fn) ? fn.GetString() : null;
++                    if (!string.IsNullOrEmpty(guid)) lock (_downloads) _downloadNames[guid] = string.IsNullOrWhiteSpace(file) ? "file" : Path.GetFileName(file);
++                    break;
++                }
++            case "Browser.downloadProgress":
++            case "Page.downloadProgress":
++                {
++                    var state = p.TryGetProperty("state", out var st) ? st.GetString() : null;
++                    if (state is not ("completed" or "canceled")) break;
++                    var guid = p.TryGetProperty("guid", out var g) ? g.GetString() : null;
++                    lock (_downloads)
++                    {
++                        var name = guid != null && _downloadNames.Remove(guid, out var n) ? n : "file";
++                        _downloads.Add($"[download {state}] {AxSnapshot.Quote(AxSnapshot.Clip(name, 120))}" + (state == "completed" ? " (Downloads)" : ""));
++                    }
++                    break;
++                }
+         }
+     }
+ 
+@@ -183,13 +208,10 @@ public sealed class BrowserSession(IBrowserHost host)
+ 
+     private string FlushDialogs()
+     {
+-        lock (_dialogs)
+-        {
+-            if (_dialogs.Count == 0) return "";
+-            var s = " " + string.Join(" ", _dialogs);
+-            _dialogs.Clear();
+-            return s;
+-        }
++        var parts = new List<string>();
++        lock (_dialogs) { if (_dialogs.Count > 0) { parts.AddRange(_dialogs); _dialogs.Clear(); } }
++        lock (_downloads) { if (_downloads.Count > 0) { parts.AddRange(_downloads); _downloads.Clear(); } }
++        return parts.Count == 0 ? "" : " " + string.Join(" ", parts);
+     }
+ 
+     // ---------------------------------------------------------------- talking to the page
+@@ -392,9 +414,10 @@ public sealed class BrowserSession(IBrowserHost host)
+             var v = await Eval("({url: location.href, title: document.title})", ct);
+             info = new Probe("", v.GetProperty("url").GetString() ?? "", v.GetProperty("title").GetString() ?? "", "", 0, 0, 0, false);
+         }
+-        var signIn = await Try(async () => (await Eval("!!document.querySelector('input[type=password],input[autocomplete=one-time-code]')", ct, 2000)).ValueKind == JsonValueKind.True);
++        var signIn = await Try(async () => (await Eval("!!document.querySelector('input[type=password],input[autocomplete=one-time-code],input[autocomplete=current-password],input[autocomplete=new-password],input[name*=\"otp\" i],input[name*=\"2fa\" i]')", ct, 2000)).ValueKind == JsonValueKind.True);
++        var captcha = await Try(async () => (await Eval("!!document.querySelector('iframe[src*=\"recaptcha\" i],iframe[src*=\"hcaptcha\" i],iframe[src*=\"turnstile\" i],.g-recaptcha,.h-captcha,.cf-turnstile')", ct, 2000)).ValueKind == JsonValueKind.True);
+         int pending = PendingRequests();
+-        var header = $"[page] {AxSnapshot.Norm(info.Title)} | {info.Url}" + (pending > 0 ? $" | still loading: {pending}" : "") + (signIn ? " | [sign-in detected: hand over to the user; never type passwords or one-time codes]" : "") + FlushDialogs();
++        var header = $"[page] {AxSnapshot.Norm(info.Title)} | {info.Url}" + (pending > 0 ? $" | still loading: {pending}" : "") + (signIn ? " | [sign-in detected: hand over to the user; never type passwords or one-time codes]" : "") + (captcha ? " | [CAPTCHA detected: stop and ask the user to complete it directly; never try to solve or bypass]" : "") + FlushDialogs();
+         string body = snap.Lines.Count > 0
+             ? AxSnapshot.Fit(snap.Lines, max)
+             : info.Url.StartsWith("chrome-error:", StringComparison.Ordinal) ? $"(the page did not load: {_navError ?? "network error"})"
+@@ -514,6 +537,8 @@ public sealed class BrowserSession(IBrowserHost host)
+             for (double until = Now() + 600; Now() < until;)
+             {
+                 await Task.Delay(50, ct);
++                tab = await FollowTabs(known, ct);
++                if (tab != null) { after = await Settle(ct) ?? after; change = Change.Navigated; break; }
+                 var p = await TryProbe(ct);
+                 if (p == null) break;
+                 if (Classify(before, p) != Change.None || PendingRequests() > 0)
+@@ -821,6 +846,13 @@ public sealed class BrowserSession(IBrowserHost host)
+             if (kind.GetProperty("tag").GetString() != "INPUT" || kind.GetProperty("type").GetString() != "file")
+                 throw new ToolException("That is not a file field. Look for the control listed as `file` in web_page_read.");
+             await (await Cdp(ct)).Call("DOM.setFileInputFiles", new { backendNodeId = id, files = new[] { full } }, ct);
++            try
++            {
++                var count = await OnNode(id, "function(){return this.files?this.files.length:0;}", null, ct, 3000);
++                if (count.ValueKind == JsonValueKind.Number && count.GetInt32() == 0)
++                    throw new ToolException($"The file field did not accept «{Path.GetFileName(full)}». Check the accepted file types or attach it manually.");
++            }
++            catch (ToolException e) when (!e.Message.Contains("did not accept", StringComparison.Ordinal)) { /* ignore if node navigated/replaced immediately */ }
+             return $" {AxSnapshot.Quote(Path.GetFileName(full))}";
+         });
+     }
+diff --git a/tests/Eychi.Tests/BrowserTests.cs b/tests/Eychi.Tests/BrowserTests.cs
+index 58e3a6e..f4b9ccb 100644
+--- a/tests/Eychi.Tests/BrowserTests.cs
++++ b/tests/Eychi.Tests/BrowserTests.cs
+@@ -208,6 +208,92 @@ public static class BrowserTests
+             Autonomy.Level = Autonomy.Auto;
+             Check(r.StartsWith("DENIED"), "tools: in careful mode the first browser use asks the person");
+         }
++
++        // ───────────── Part 15: download events, upload verification, login/CAPTCHA hand-over, delayed new tab ─────────────
++        {
++            var fakeFile = Path.Combine(AppContext.BaseDirectory, "p15-upload-" + Guid.NewGuid().ToString("N")[..6] + ".txt");
++            File.WriteAllText(fakeFile, "hello");
++            try
++            {
++                var cdp1 = new FakeCdp { FilesAccepted = 0, HasSignIn = true, HasCaptcha = true };
++                var host = new FakeHost(cdp1);
++                var session = new BrowserSession(host);
++                var ctx = new ToolContext { Gate = new AlwaysYes(), OutputFolder = AppContext.BaseDirectory, Ct = default };
++
++                cdp1.Emit("Page.downloadWillBegin", """{"guid":"g1","suggestedFilename":"../evil/report.pdf"}""");
++                await session.Run(ctx, ct => session.Read(2000, ct)); // attaches & listens
++                cdp1.Emit("Page.downloadWillBegin", """{"guid":"g2","suggestedFilename":"grades.xlsx"}""");
++                cdp1.Emit("Page.downloadProgress", """{"guid":"g2","state":"completed"}""");
++                cdp1.Emit("Page.downloadProgress", """{"guid":"g3","state":"canceled"}""");
++                var page = await session.Run(ctx, ct => session.Read(2000, ct));
++                Check(page.Contains("[sign-in detected: hand over"), "p15: sign-in/2FA field triggers hand-over notice");
++                Check(page.Contains("[CAPTCHA detected: stop and ask the user"), "p15: CAPTCHA triggers stop-and-ask notice");
++                Check(page.Contains("[download completed] \"grades.xlsx\" (Downloads)") && page.Contains("[download canceled]"), "p15: download completed & canceled events surface in page header");
++
++                string upErr = "";
++                try { await session.Run(ctx, ct => session.Upload(10, fakeFile, 2000, ct)); } catch (ToolException ex) { upErr = ex.Message; }
++                Check(upErr.Contains("did not accept"), $"p15: rejected file upload throws clear error ({upErr})");
++
++                cdp1.FilesAccepted = 1;
++                var upOk = await session.Run(ctx, ct => session.Upload(10, fakeFile, 2000, ct));
++                Check(upOk.Contains("[ok] upload") && upOk.Contains(Path.GetFileName(fakeFile)), "p15: accepted file upload succeeds");
++
++                // Delayed new tab appears during Act's late-effect window
++                var cdp2 = new FakeCdp();
++                var tabHost = new FakeHost(cdp2, spawnTabOnCall: true);
++                var tabSession = new BrowserSession(tabHost);
++                var tabRes = await tabSession.Run(ctx, ct => tabSession.Click(5, 2000, ct));
++                Check(tabRes.Contains("opened in a new tab"), $"p15: delayed new tab is followed automatically ({tabRes.Split('\n')[0]})");
++            }
++            finally { try { File.Delete(fakeFile); } catch { } }
++        }
++    }
++
++    sealed class FakeHost(FakeCdp cdp, bool spawnTabOnCall = false) : IBrowserHost
++    {
++        private bool _spawned;
++        public Task<IReadOnlyList<PageTarget>> Pages(CancellationToken ct)
++        {
++            if (spawnTabOnCall && cdp.ClickCount > 0 && ++cdp.PagePollsAfterClick >= 2) _spawned = true;
++            var list = new List<PageTarget> { new("t1", "https://example.com", "Main", "ws://1") };
++            if (_spawned) list.Add(new("t2", "https://example.com/next", "Next Tab", "ws://2"));
++            return Task.FromResult<IReadOnlyList<PageTarget>>(list);
++        }
++        public Task<ICdp> Open(PageTarget page, CancellationToken ct) => Task.FromResult<ICdp>(cdp);
++    }
++
++    sealed class FakeCdp : ICdp
++    {
++        public int FilesAccepted = 1, ClickCount, PagePollsAfterClick;
++        public bool HasSignIn, HasCaptcha;
++        public bool Connected => true;
++        public event Action<string, JsonElement>? Event;
++        public void Emit(string method, string json) { using var d = JsonDocument.Parse(json); Event?.Invoke(method, d.RootElement.Clone()); }
++        public void Dispose() { }
++        public Task<JsonElement> Call(string method, object? args = null, CancellationToken ct = default, int timeoutMs = 15000)
++        {
++            var payload = args != null ? JsonSerializer.Serialize(args) : "{}";
++            string json = method switch
++            {
++                "Accessibility.getFullAXTree" or "Accessibility.getPartialAXTree" => """{"nodes":[{"nodeId":"1","backendDOMNodeId":5,"role":{"value":"button"},"name":{"value":"Open"}}]}""",
++                "Page.getFrameTree" => """{"frameTree":{"frame":{"id":"f1","url":"https://example.com"},"childFrames":[]}}""",
++                "DOM.resolveNode" => """{"object":{"objectId":"o1"}}""",
++                "Runtime.evaluate" when payload.Contains("password") => HasSignIn ? """{"result":{"value":true}}""" : """{"result":{"value":false}}""",
++                "Runtime.evaluate" when payload.Contains("recaptcha") => HasCaptcha ? """{"result":{"value":true}}""" : """{"result":{"value":false}}""",
++                "Runtime.evaluate" when payload.Contains("innerWidth") => """{"result":{"value":[1280,720]}}""",
++                "Runtime.evaluate" when payload.Contains("Probe") || payload.Contains("__eyp") => """{"result":{"value":{"ready":"complete","url":"https://example.com","title":"Test","doc":"d1","n":1,"i":0,"idle":500,"files":false}}}""",
++                "Runtime.evaluate" => """{"result":{"value":"Test"}}""",
++                "Runtime.callFunctionOn" when payload.Contains("this.files") => $"{{\"result\":{{\"value\":{FilesAccepted}}}}}",
++                "Runtime.callFunctionOn" when payload.Contains("getBoundingClientRect") => """{"result":{"value":{"x":10,"y":10,"covered":false}}}""",
++                "Runtime.callFunctionOn" when payload.Contains("tagName") => """{"result":{"value":{"tag":"INPUT","type":"file","ac":""}}}""",
++                "Runtime.callFunctionOn" => """{"result":{"value":{"x":10,"y":10,"covered":false}}}""",
++                "Input.dispatchMouseEvent" => HandleMouse(payload),
++                _ => "{}"
++            };
++            using var d = JsonDocument.Parse(json);
++            return Task.FromResult(d.RootElement.Clone());
++        }
++        private string HandleMouse(string payload) { if (payload.Contains("mouseReleased")) ClickCount++; return "{}"; }
+     }
+     sealed class AlwaysNo : IUserGate { public Task<bool> ApproveAsync(ApprovalRequest r, CancellationToken ct) => Task.FromResult(false); }
+     sealed class AlwaysYes : IUserGate { public Task<bool> ApproveAsync(ApprovalRequest r, CancellationToken ct) => Task.FromResult(true); }
